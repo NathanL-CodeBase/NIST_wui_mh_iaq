@@ -6,15 +6,33 @@ the same location, this script brackets the true peak PM mass concentration:
 
     Upper bound  = DustTrak total mass corrected by literature biomass-smoke
                    factors (1.6 to 4).
-    Lower bound  = AeroTrak PM3 mass corrected for unit-density bias only
-                   (1.2 to 1.5). No coincidence-loss term is applied: the
-                   Poisson model (Prompt 1) gives L < 0.1% at observed peak
-                   count concentrations, so 1/(1-L) ~= 1.000.
+    Lower bound  = AeroTrak PM3 mass (computed at unit density, 1.0 g/cm3)
+                   multiplied by the Reid et al. (2005) biomass-smoke
+                   effective-density factor (1.2 to 1.5). The unit-density
+                   value (factor 1.0) is also reported. No coincidence
+                   correction is applied: above the Poisson rollover ceiling
+                   the measured count does not uniquely determine the true
+                   count (each reported value maps to one concentration below
+                   and one above the ceiling), so any multiplicative
+                   correction would be arbitrary.
 
 A qualitative suppression caveat is attached to the lower bound when the
 AeroTrak Ch1 channel was in reversal during the peak interval (the true lower
-bound is then higher than reported by an unknown factor). The MODULAIR-PM
-portal PM2.5 and PurpleAir uncorrected PM2.5 are reported as cross-checks.
+bound is then higher than reported by an unknown factor).
+
+Cross-checks (not bounds):
+    MODULAIR-PM portal PM2.5, flagged when the PMS5003 nephelometer reached
+    its 16-bit ceiling (saturation table from modulair_5sec_peak_window.py).
+    PurpleAir PA-II PM2.5. The portal export is cf_atm (sensor registered as
+    outdoor); it is converted to cf_1 and corrected two ways in
+    src/purpleair_corrections.py: Delp and Singer (2020) adjustment factors
+    (site medians 0.419 to 0.635, regional 0.485) and the Barkjohn et al.
+    (2022) extended correction.
+
+Spreads:
+    spread_uncorrected  = raw DustTrak / raw AeroTrak PM3 (the bracket pair).
+    spread_raw_all      = max / min of all raw readings at the location.
+    spread_corrected    = mass_upper_high / mass_lower_low.
 
 All instrument readings are the top-10th-percentile of the peak interval, not
 the single-scan maximum. The peak interval runs from the later of garage-door
@@ -24,18 +42,21 @@ Inputs (resolved through data_config.json):
     dusttrak                          : all_data.xlsx (TOTAL mass)
     aerotrak_bedroom/aerotrak_kitchen : all_data.xlsx (via aerotrak_coincidence)
     quantaq portal products           : via modulair_5sec_io.load_portal_burn
-    purpleair                         : garage-kitchen.xlsx, (P2)kitchen sheet
-    coincidence_analysis CSV          : reversal_present flag (Prompt 1)
-    quantaq_analysis CSV              : portal QA/QC removal window (Prompt 2)
+    purpleair                         : garage-kitchen.xlsx, (P2)kitchen sheet;
+                                        */*PA2_humidity.csv (RH for Barkjohn)
+    coincidence_analysis CSV          : reversal_present flag
+    quantaq_analysis CSVs             : portal QA/QC removal window and
+                                        *_modulair_5sec_saturation_qaqc_table.csv
     burn_log                          : burn_log.xlsx, Sheet2
 
 Outputs:
     bracketing_analysis/bracketing_per_burn.csv
     bracketing_analysis/bracketing_cross_burn_summary.csv
-    bracketing_analysis/bracketing_burn09_sensitivity.csv
+    bracketing_analysis/bracketing_burn09_sensitivity.csv   (long form)
+    bracketing_analysis/bracketing_burn09_sensitivity_grid.csv (Table S5)
     bracketing_analysis/bracketing_summary.md
     bracketing_figures/YYYY-MM-DD_bracketing_burn09_morning_room.pdf/.png
-    bracketing_figures/bracketing_cross_burn.png
+    bracketing_figures/YYYY-MM-DD_bracketing_cross_burn.pdf/.png
 
 Author: Nathan Lima
 Created: 2026-06-26
@@ -43,6 +64,18 @@ Update log:
     2026-10-16: Burn 09 worked-example figure moved to the shared journal
         style at 6.00 x 4.25 in (20 % wider, same height) with the Burn 09
         comparison instrument colors and ISO-dated PDF/PNG output.
+    2026-11-06: v6 revision. Fixed the stale coincidence-loss statement
+        (L < 0.1 % came from the pre-rollover analysis). spread_uncorrected
+        is now DustTrak / AeroTrak only; the old value mixed in PurpleAir
+        and MODULAIR readings. PurpleAir: cf_atm to cf_1 conversion, Delp
+        and Singer (2020) AF range and Barkjohn et al. (2022) extended
+        correction replace the unsourced 1.6 to 2.1 divisor. MODULAIR
+        saturation flag added. Sensitivity now writes the full Table S5
+        grid (density 1.0 to 1.5 by DustTrak CF 1.6 to 4); the unsourced
+        density 2.0 scenario was dropped. Cross-burn figure moved to the
+        journal style with dated 600 dpi PNG and PDF. Removed the one-off
+        OLD vs NEW console block. Corrected the Burn 05-06 exclusion reason
+        (sealed Bedroom 2, not a missing DustTrak).
 """
 
 import sys
@@ -60,14 +93,15 @@ _REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO))
 from src.aerotrak_coincidence import _load_aerotrak_all  # noqa: E402
 from src.data_paths import get_common_file, get_instrument_path  # noqa: E402
-from src.fig_style import (  # noqa: E402
-    LOC_COLORS,
-    ROLE_COLORS,
-    apply_est_style,
-    figsize,
-    save_fig,
-)
+from src.fig_style import LOC_COLORS, apply_est_style  # noqa: E402
 from src.modulair_5sec_io import BURN_DATES, load_event_times, load_portal_burn  # noqa: E402
+from src.purpleair_corrections import (  # noqa: E402
+    DS_AF_REGIONAL,
+    DS_AF_SITE_MAX,
+    DS_AF_SITE_MIN,
+    correct_series,
+    load_purpleair_rh,
+)
 from src.plot_style import figsize as journal_figsize  # noqa: E402
 from src.project_style import (  # noqa: E402
     AXIS_LABELS,
@@ -82,11 +116,13 @@ from src.project_style import (  # noqa: E402
 # ==============================================================================
 
 # Qualifying burn-location pairs: a co-located DustTrak AND AeroTrak.
-#   Bedroom 2  : DustTrak deployed burns 02-04; AeroTrak1 present.
+#   Bedroom 2  : DustTrak deployed burns 01-06 (Table 3); AeroTrak1 from burn 03.
 #   Morning Room: DustTrak moved here 2024-05-19, burns 07-10; AeroTrak2 present.
 # Burn 02 is dropped: the DustTrak record begins 2024-05-05, so there is no
-# co-located DustTrak on the burn-02 day (2024-05-02). Burns 05-06 have no
-# co-located DustTrak at either location and are excluded from the bracket.
+# co-located DustTrak on the burn-02 day (2024-05-02). Burns 05-06 are dropped
+# because the DustTrak and AeroTrak1 were inside the sealed Bedroom 2
+# (mitigation test; peak PM3 24 to 28 ug/m3), far below the high-concentration
+# regime the bracket addresses, and the Morning Room had no DustTrak.
 QUALIFYING_PAIRS = [
     ("burn3", "bedroom2"),
     ("burn4", "bedroom2"),
@@ -109,13 +145,21 @@ BEDROOM_SEALED_BURNS = {"burn5", "burn6"}
 # DustTrak 7-minute clock shift (matches project scripts and data_config notes).
 DUSTTRAK_TIME_SHIFT_MIN = 7.0
 
-# Correction-factor ranges (literature, citations pre-verified in the prompt).
-DUSTTRAK_CF_LOW = 4.0    # Delp & Singer 2020 (factor ~4 for fresh wildfire smoke)
-DUSTTRAK_CF_HIGH = 1.6   # low end of biomass-smoke range (McNamara 2011 ~1.6)
-DENSITY_LOW = 1.2        # Reid et al. 2005 unit-density correction, low end
-DENSITY_HIGH = 1.5       # Reid et al. 2005 unit-density correction, high end
-PURPLEAIR_CF_LOW = 2.1   # wildfire-smoke slope high end (Delp & Singer 2020; Barkjohn et al. 2022)
-PURPLEAIR_CF_HIGH = 1.6  # wildfire-smoke slope low end (Delp & Singer 2020; Barkjohn et al. 2022)
+# DustTrak correction factors (raw / reference).
+#   4.0: Delp and Singer (2020), DustTrak AF 0.25 against a TEOM-FDMS in Camp
+#        Fire smoke inside a ventilated LBNL laboratory.
+#   1.6: McNamara et al. (2011), wood-smoke correction factor of about 1.65.
+DUSTTRAK_CF_LOW = 4.0    # gives mass_upper_low
+DUSTTRAK_CF_HIGH = 1.6   # gives mass_upper_high
+# AeroTrak mass is computed at unit density; Reid et al. (2005) biomass-smoke
+# effective density 1.2 to 1.5 g/cm3 scales it.
+DENSITY_UNIT = 1.0
+DENSITY_LOW = 1.2
+DENSITY_HIGH = 1.5
+
+# Table S5 grid.
+SENS_DENSITIES = [1.0, 1.2, 1.3, 1.4, 1.5]
+SENS_DUSTTRAK_CFS = [1.6, 2.0, 2.5, 3.0, 4.0]
 
 # Top-percentile used for the sustained peak reading.
 PEAK_PCTL = 0.90  # mean of readings at/above the 90th percentile (top 10%)
@@ -127,18 +171,19 @@ EXAMPLE_LOC = "morning_room"
 # Input CSVs from earlier prompts.
 COINCIDENCE_CSV = "aerotrak_coincidence_per_burn.csv"
 MODULAIR_CSV = "modulair_5sec_peak_per_burn.csv"
-
-# Numeric point size for matplotlib calls (matches src.fig_style BASE_FONT_PT).
-_FS = 12
+MODULAIR_SAT_GLOB = "*_modulair_5sec_saturation_qaqc_table.csv"
 
 # CSV column order for the per-burn output.
 _PER_BURN_COLS = [
     "burn", "location", "bedroom_sealed",
     "dusttrak_ug", "aerotrak_pm3_ug", "aerotrak_suppressed",
-    "modulair_pm25_ug", "modulair_qaqc_bounded", "purpleair_pm25_ug",
-    "mass_upper_low", "mass_upper_high", "mass_lower_low", "mass_lower_high",
-    "mass_mid_low", "mass_mid_high",
-    "spread_uncorrected", "spread_corrected",
+    "modulair_pm25_ug", "modulair_saturated", "modulair_qaqc_bounded",
+    "purpleair_atm_ug", "purpleair_cf1_ug",
+    "purpleair_ds_low_ug", "purpleair_ds_regional_ug", "purpleair_ds_high_ug",
+    "purpleair_bk_ext_ug",
+    "mass_upper_low", "mass_upper_high", "mass_lower_unit",
+    "mass_lower_low", "mass_lower_high",
+    "spread_uncorrected", "spread_raw_all", "spread_corrected",
     "bracket_consistent", "bracket_inverted", "notes",
 ]
 
@@ -243,15 +288,34 @@ def _modulair_pm25_peak(unit: str, burn_id: str, t0: pd.Timestamp, t1: pd.Timest
     return _top_pctl_mean(portal.loc[mask, "pm25"])
 
 
-def _purpleair_peak(df_pa: pd.DataFrame | None, t0: pd.Timestamp, t1: pd.Timestamp) -> float:
+_PA_KEYS = {
+    "purpleair_atm_ug": "Average",
+    "purpleair_cf1_ug": "cf1",
+    "purpleair_ds_low_ug": "ds_low",
+    "purpleair_ds_regional_ug": "ds_regional",
+    "purpleair_ds_high_ug": "ds_high",
+    "purpleair_bk_ext_ug": "bk_ext",
+}
+
+
+def _purpleair_peak(df_pa: pd.DataFrame | None, t0: pd.Timestamp, t1: pd.Timestamp) -> dict:
     """
-    PurpleAir uncorrected PM2.5 (channel-averaged Plantower 'Average') top-10th
-    percentile (ug/m3) over the peak interval. Morning Room only.
+    PurpleAir top-10th-percentile readings (ug/m3) over the peak interval.
+
+    Each column is corrected point by point first and the top-10th-percentile
+    mean is taken afterwards, so the nonlinear Barkjohn correction is applied
+    to individual 2-min readings rather than to the mean. Morning Room only.
+
+    Returns
+    -------
+    dict
+        Keys of _PA_KEYS; NaN when no data fall in the interval.
     """
     if df_pa is None or pd.isna(t0) or pd.isna(t1):
-        return np.nan
+        return {k: np.nan for k in _PA_KEYS}
     mask = (df_pa["DateTime"] >= t0) & (df_pa["DateTime"] <= t1)
-    return _top_pctl_mean(df_pa.loc[mask, "Average"])
+    sub = df_pa.loc[mask]
+    return {k: _top_pctl_mean(sub[c]) for k, c in _PA_KEYS.items()}
 
 
 # ==============================================================================
@@ -297,6 +361,28 @@ def _load_qaqc_windows() -> pd.DataFrame:
     return df
 
 
+def _load_saturation_flags() -> pd.DataFrame:
+    """
+    Load the newest MODULAIR-PM nephelometer saturation table.
+
+    Returns
+    -------
+    pd.DataFrame
+        Columns 'burn' (e.g. 'burn9'), 'unit', 'saturated' (bool). Empty if
+        no table is found.
+    """
+    files = sorted(get_common_file("quantaq_analysis").glob(MODULAIR_SAT_GLOB))
+    if not files:
+        print("  [warn] no MODULAIR saturation table found; flag set False")
+        return pd.DataFrame(columns=["burn", "unit", "saturated"])
+    df = pd.read_csv(files[-1], dtype={"Burn": str})
+    return pd.DataFrame({
+        "burn": "burn" + df["Burn"].astype(int).astype(str),
+        "unit": df["Unit"],
+        "saturated": df["Nephelometer saturated"].astype(str).str.lower().eq("yes"),
+    })
+
+
 def _qaqc_bounded(
     qaqc: pd.DataFrame, burn_id: str, unit: str, t0: pd.Timestamp, t1: pd.Timestamp
 ) -> bool:
@@ -326,46 +412,37 @@ def _qaqc_bounded(
 def _compute_bracket(
     dusttrak_ug: float,
     aerotrak_pm3_ug: float,
-    purpleair_pm25_ug: float,
+    purpleair_atm_ug: float,
     modulair_pm25_ug: float,
-    modulair_qaqc_bounded: bool,
 ) -> dict:
     """
-    Compute the corrected bracket bounds, cross-check range, and summary
-    metrics from the peak-interval instrument readings.
+    Compute the corrected bracket bounds and spread metrics from the
+    peak-interval instrument readings.
 
     Returns
     -------
     dict
-        mass_upper_low/high, mass_lower_low/high, mass_mid_low/high,
-        spread_uncorrected, spread_corrected, bracket_consistent,
-        bracket_inverted.
+        mass_upper_low/high, mass_lower_unit/low/high, spread_uncorrected,
+        spread_raw_all, spread_corrected, bracket_consistent, bracket_inverted.
     """
     # Upper bound: DustTrak corrected by biomass-smoke factors (1.6 to 4).
     mass_upper_low = dusttrak_ug / DUSTTRAK_CF_LOW
     mass_upper_high = dusttrak_ug / DUSTTRAK_CF_HIGH
 
-    # Lower bound: AeroTrak corrected for unit-density only (no coincidence term).
+    # Lower bound: AeroTrak unit-density PM3 scaled by effective density.
+    # No coincidence term (see module docstring).
+    mass_lower_unit = aerotrak_pm3_ug * DENSITY_UNIT
     mass_lower_low = aerotrak_pm3_ug * DENSITY_LOW
     mass_lower_high = aerotrak_pm3_ug * DENSITY_HIGH
 
-    # Mid-range corroboration: PurpleAir uncorrected PM2.5.
-    if not np.isnan(purpleair_pm25_ug):
-        mass_mid_low = purpleair_pm25_ug / PURPLEAIR_CF_LOW
-        mass_mid_high = purpleair_pm25_ug / PURPLEAIR_CF_HIGH
-    else:
-        mass_mid_low = np.nan
-        mass_mid_high = np.nan
-
-    # Uncorrected instrument spread. MODULAIR is excluded from the min when its
-    # peak reading is QA/QC-bounded (a partial data gap).
-    raw_vals = [dusttrak_ug, aerotrak_pm3_ug]
-    if not np.isnan(purpleair_pm25_ug):
-        raw_vals.append(purpleair_pm25_ug)
-    if not np.isnan(modulair_pm25_ug) and not modulair_qaqc_bounded:
-        raw_vals.append(modulair_pm25_ug)
-    raw_vals = [v for v in raw_vals if not np.isnan(v) and v > 0]
-    spread_uncorrected = (max(raw_vals) / min(raw_vals)) if len(raw_vals) >= 2 else np.nan
+    # Uncorrected spread of the bracket pair itself, so it compares directly
+    # with spread_corrected.
+    spread_uncorrected = (
+        dusttrak_ug / aerotrak_pm3_ug if aerotrak_pm3_ug and aerotrak_pm3_ug > 0 else np.nan
+    )
+    raw_vals = [v for v in (dusttrak_ug, aerotrak_pm3_ug, purpleair_atm_ug, modulair_pm25_ug)
+                if not np.isnan(v) and v > 0]
+    spread_raw_all = (max(raw_vals) / min(raw_vals)) if len(raw_vals) >= 2 else np.nan
 
     # Corrected spread: widest upper over lowest lower.
     spread_corrected = (
@@ -380,11 +457,11 @@ def _compute_bracket(
     return dict(
         mass_upper_low=mass_upper_low,
         mass_upper_high=mass_upper_high,
+        mass_lower_unit=mass_lower_unit,
         mass_lower_low=mass_lower_low,
         mass_lower_high=mass_lower_high,
-        mass_mid_low=mass_mid_low,
-        mass_mid_high=mass_mid_high,
         spread_uncorrected=spread_uncorrected,
+        spread_raw_all=spread_raw_all,
         spread_corrected=spread_corrected,
         bracket_consistent=bracket_consistent,
         bracket_inverted=bracket_inverted,
@@ -407,24 +484,43 @@ def _load_dusttrak() -> pd.DataFrame:
     df["datetime"] = pd.to_datetime(df["datetime"]) + pd.Timedelta(
         minutes=DUSTTRAK_TIME_SHIFT_MIN
     )
+    tot = pd.to_numeric(df["TOTAL [mg/m3]"], errors="coerce") * 1000.0
+    print(f"  [check] DustTrak TOTAL converted mg/m3 -> ug/m3: "
+          f"min {tot.min():.1f}, max {tot.max():.1f} ug/m3")
     return df
 
 
 def _load_purpleair() -> pd.DataFrame | None:
     """
-    Load the PurpleAir Morning Room (kitchen) sheet. 'Average' is the mean of
-    the two co-located Plantower channels; no time shift is applied (matches
-    the existing PurpleAir comparison script).
+    Load the PurpleAir Morning Room (kitchen) sheet and add cf_1 and the
+    corrected PM2.5 columns (src.purpleair_corrections.correct_series).
+
+    'Average' in the sheet is an Excel formula averaging the A and B
+    Plantower channels; it is recomputed here from those columns because
+    openpyxl-written or never-recalculated files can carry empty formula
+    caches. The values are cf_atm (sensor registered as outdoor). No time
+    shift is applied (matches the existing PurpleAir comparison script).
 
     Returns None if the file or sheet is unavailable.
     """
-    path = get_instrument_path("purpleair") / "garage-kitchen.xlsx"
+    pa_dir = get_instrument_path("purpleair")
+    path = pa_dir / "garage-kitchen.xlsx"
     if not path.exists():
         return None
     df = pd.read_excel(path, sheet_name="(P2)kitchen")
     df.columns = df.columns.str.strip()
     df["DateTime"] = pd.to_datetime(df["DateTime"])
-    return df
+    ab = [c for c in df.columns if c.endswith(" A") or c.endswith(" B")]
+    if len(ab) == 2:
+        df["Average"] = df[ab].apply(pd.to_numeric, errors="coerce").mean(axis=1)
+    rh = load_purpleair_rh(pa_dir, "PA2")
+    print(f"  [check] PurpleAir RH rows: {len(rh)}"
+          + (f" (min {rh['RH'].min():.0f} %, max {rh['RH'].max():.0f} %)" if len(rh) else ""))
+    out = correct_series(df, rh)
+    print(f"  [check] PurpleAir cf_atm -> cf_1: cf_atm max {out['Average'].max():.0f} ug/m3, "
+          f"cf_1 max {out['cf1'].max():.0f} ug/m3; Barkjohn extended max "
+          f"{out['bk_ext'].max():.0f} ug/m3")
+    return out
 
 
 # ==============================================================================
@@ -441,6 +537,7 @@ def analyze_pair(
     df_pa: pd.DataFrame | None,
     reversal: pd.DataFrame,
     qaqc: pd.DataFrame,
+    sat: pd.DataFrame,
 ) -> dict:
     """
     Compute the full bracket row for one qualifying burn-location pair.
@@ -456,21 +553,20 @@ def analyze_pair(
     aerotrak_pm3_ug = _aerotrak_pm3_peak(df_at_by_loc[location], burn_date, t0, t1)
     unit = LOC_MODULAIR[location]
     modulair_pm25_ug = _modulair_pm25_peak(unit, burn_id, t0, t1)
-    purpleair_pm25_ug = (
-        _purpleair_peak(df_pa, t0, t1) if location == "morning_room" else np.nan
-    )
+    pa = _purpleair_peak(df_pa if location == "morning_room" else None, t0, t1)
 
     # Reversal suppression flag (Prompt 1) and QA/QC bounding (Prompt 2).
     rev_row = reversal[(reversal["burn"] == burn_id) & (reversal["location"] == location)]
     aerotrak_suppressed = bool(rev_row["reversal_present"].iloc[0]) if not rev_row.empty else False
     modulair_qaqc_bounded = _qaqc_bounded(qaqc, burn_id, unit, t0, t1)
+    sat_row = sat[(sat["burn"] == burn_id) & (sat["unit"] == unit)]
+    modulair_saturated = bool(sat_row["saturated"].iloc[0]) if not sat_row.empty else False
 
     bracket = _compute_bracket(
         dusttrak_ug,
         aerotrak_pm3_ug,
-        purpleair_pm25_ug,
+        pa["purpleair_atm_ug"],
         modulair_pm25_ug,
-        modulair_qaqc_bounded,
     )
 
     # Notes.
@@ -479,6 +575,11 @@ def analyze_pair(
         notes_parts.append(
             "AeroTrak Ch1 reversal present during peak; mass_lower_* is a "
             "further underestimate of unknown magnitude."
+        )
+    if modulair_saturated:
+        notes_parts.append(
+            "MODULAIR nephelometer reached its 16-bit ceiling; portal PM2.5 is "
+            "a lower limit."
         )
     if modulair_qaqc_bounded:
         notes_parts.append(
@@ -499,8 +600,9 @@ def analyze_pair(
         "aerotrak_pm3_ug": aerotrak_pm3_ug,
         "aerotrak_suppressed": aerotrak_suppressed,
         "modulair_pm25_ug": modulair_pm25_ug,
+        "modulair_saturated": modulair_saturated,
         "modulair_qaqc_bounded": modulair_qaqc_bounded,
-        "purpleair_pm25_ug": purpleair_pm25_ug,
+        **pa,
         **bracket,
         "notes": " ".join(notes_parts),
         "_t0": t0,
@@ -515,63 +617,25 @@ def analyze_pair(
 
 def _sensitivity(example: dict) -> pd.DataFrame:
     """
-    Vary the AeroTrak density correction and the DustTrak correction factor for
-    the worked example, tabulating mass_lower, mass_upper_low/high, and
-    spread_corrected for each scenario.
+    Full density by DustTrak correction-factor grid for the worked example
+    (Table S5). Each row holds one (density, CF) pair with the resulting
+    lower bound, upper bound, and corrected spread (upper / lower).
     """
     at = example["aerotrak_pm3_ug"]
     dt = example["dusttrak_ug"]
-
     rows = []
-
-    # Density-correction scenarios (lower bound). Upper bounds held at the
-    # default literature range so spread_corrected reflects only the density
-    # choice's effect on the lower bound.
-    up_low_def = dt / DUSTTRAK_CF_LOW
-    up_high_def = dt / DUSTTRAK_CF_HIGH
-    for label, dfac in [
-        ("density 1.0 (no correction)", 1.0),
-        ("density 1.2 (low default)", 1.2),
-        ("density 1.5 (high default)", 1.5),
-        ("density 2.0 (Reid 2005 BC-rich)", 2.0),
-    ]:
-        mass_lower = at * dfac
-        rows.append(
-            {
-                "scenario_type": "density",
-                "scenario": label,
-                "factor": dfac,
-                "mass_lower": mass_lower,
-                "mass_upper_low": up_low_def,
-                "mass_upper_high": up_high_def,
-                "spread_corrected": (up_high_def / mass_lower if mass_lower > 0 else np.nan),
-            }
-        )
-
-    # DustTrak correction-factor scenarios (upper bound). Lower bound held at
-    # the default density range midpoint behavior: report mass_lower at the low
-    # density (1.2) so spread_corrected = mass_upper / mass_lower_low.
-    mass_lower_low_def = at * DENSITY_LOW
-    for label, cfac in [
-        ("DustTrak CF 1.6 (low; mass_upper_high)", 1.6),
-        ("DustTrak CF 2.5 (midpoint)", 2.5),
-        ("DustTrak CF 4.0 (high; mass_upper_low)", 4.0),
-    ]:
-        mass_upper = dt / cfac
-        rows.append(
-            {
-                "scenario_type": "dusttrak_cf",
-                "scenario": label,
-                "factor": cfac,
-                "mass_lower": mass_lower_low_def,
-                "mass_upper_low": dt / DUSTTRAK_CF_LOW,
-                "mass_upper_high": mass_upper,
-                "spread_corrected": (
-                    mass_upper / mass_lower_low_def if mass_lower_low_def > 0 else np.nan
-                ),
-            }
-        )
-
+    for dens in SENS_DENSITIES:
+        for cf in SENS_DUSTTRAK_CFS:
+            lower = at * dens
+            upper = dt / cf
+            rows.append({
+                "density_g_cm3": dens,
+                "dusttrak_cf": cf,
+                "mass_lower": lower,
+                "mass_upper": upper,
+                "spread_corrected": upper / lower if lower > 0 else np.nan,
+                "inverted": bool(lower > upper),
+            })
     return pd.DataFrame(rows)
 
 
@@ -609,12 +673,14 @@ def _write_cross_burn(df: pd.DataFrame, out_dir: Path) -> dict:
 
     summary = {"n_pairs": int(len(df))}
     for col in (
+        "mass_lower_unit",
         "mass_lower_low",
         "mass_lower_high",
         "mass_upper_low",
         "mass_upper_high",
         "spread_corrected",
         "spread_uncorrected",
+        "spread_raw_all",
     ):
         summary.update(_stat(col))
     summary["n_bracket_consistent"] = int(df["bracket_consistent"].sum())
@@ -627,9 +693,26 @@ def _write_cross_burn(df: pd.DataFrame, out_dir: Path) -> dict:
 
 
 def _write_sensitivity(sens: pd.DataFrame, out_dir: Path) -> None:
-    """Write bracketing_burn09_sensitivity.csv."""
+    """
+    Write the long-form grid and a Table S5 layout: rows = density with its
+    lower bound, columns = DustTrak CF, cells = corrected spread. The upper
+    bound for each CF is written as the first data row.
+    """
     path = out_dir / "bracketing_burn09_sensitivity.csv"
     sens.to_csv(path, index=False, float_format="%.4g")
+    print(f"    [CSV] {path.name}")
+
+    grid = sens.pivot(index="density_g_cm3", columns="dusttrak_cf", values="spread_corrected")
+    lower = sens.groupby("density_g_cm3")["mass_lower"].first()
+    upper = sens.groupby("dusttrak_cf")["mass_upper"].first()
+    table = grid.round(1)
+    table.insert(0, "lower_bound_ug_m3", lower.round(-1))
+    head = pd.DataFrame([["upper_bound_ug_m3", np.nan] + list(upper.round(-1))],
+                        columns=["density_g_cm3"] + list(table.columns))
+    table = table.reset_index()
+    table = pd.concat([head, table], ignore_index=True)
+    path = out_dir / "bracketing_burn09_sensitivity_grid.csv"
+    table.to_csv(path, index=False)
     print(f"    [CSV] {path.name}")
 
 
@@ -640,17 +723,18 @@ def _write_sensitivity(sens: pd.DataFrame, out_dir: Path) -> None:
 
 def _fig_burn09_bars(example: dict, fig_dir: Path, overwrite: bool = False) -> list:
     """
-    Worked-example bar figure: one horizontal bar per instrument showing the
-    raw reading (point) and the corrected range (shaded band). DustTrak labeled
-    with the correction-factor source; AeroTrak labeled with the density range
-    and the suppression flag if present. Intended for main text (Figure 4) and
-    the AAAR poster.
+    Worked-example figure (main text Figure 6): one row per instrument with
+    the raw reading (circle) and the corrected range (shaded band).
 
-    Raw-value labels sit below each point and correction notes above it, and
-    the x-limits carry headroom so no text leaves the axes. Uses the shared
-    journal style at 6.00 x 4.25 in (20 % wider than the earlier 5.00 in
-    version at the same height), with the instrument colors of the Burn 09
-    time-series comparison, and writes an ISO-dated PDF and 600 dpi PNG.
+    DustTrak and AeroTrak rows are the bracket. PurpleAir and MODULAIR-PM2
+    rows are cross-checks. The PurpleAir band is the Delp and Singer (2020)
+    site-median AF range applied to cf_1, and the diamond is the Barkjohn et
+    al. (2022) extended correction; marker shape carries the distinction so
+    the figure reads in greyscale. The MODULAIR-PM2 row has no band because
+    its reading is held at nephelometer saturation.
+
+    Uses the shared journal style at 6.00 x 4.25 in and writes an ISO-dated
+    PDF and 600 dpi PNG.
 
     Returns
     -------
@@ -660,108 +744,68 @@ def _fig_burn09_bars(example: dict, fig_dir: Path, overwrite: bool = False) -> l
     aerotrak_name = "AeroTrak2" if example.get("location") == "morning_room" else "AeroTrak1"
     dt = example["dusttrak_ug"]
     at = example["aerotrak_pm3_ug"]
-    pa = example["purpleair_pm25_ug"]
+    pa = example["purpleair_atm_ug"]
     mod = example["modulair_pm25_ug"]
-    suppressed = example["aerotrak_suppressed"]
 
-    # (label, raw, band_low, band_high, color, annotation)
-    bars = []
-    bars.append(
-        (
-            "DustTrak\n(photometer)",
-            dt,
-            example["mass_upper_low"],
-            example["mass_upper_high"],
-            INSTRUMENT_COLORS["DustTrak"],
-            "corrected /1.6 to /4\n(McNamara 2011; Delp & Singer 2020)",
-        )
-    )
-    at_note = "corrected x1.2 to x1.5 (Reid 2005)"
-    if suppressed:
+    # (label, raw, band_low, band_high, color, note, extra_point)
+    bars = [(
+        "DustTrak\n(upper bound)", dt, example["mass_upper_low"], example["mass_upper_high"],
+        INSTRUMENT_COLORS["DustTrak"],
+        "raw / 1.6 to 4 (McNamara 2011; Delp & Singer 2020)", np.nan,
+    )]
+    at_note = "raw x 1.2 to 1.5 (Reid 2005); raw is unit density"
+    if example["aerotrak_suppressed"]:
         at_note += "\nCh1 reversal: true value likely higher"
-    bars.append(
-        (
-            f"{aerotrak_name}\n(OPC, PM3)",
-            at,
-            example["mass_lower_low"],
-            example["mass_lower_high"],
-            INSTRUMENT_COLORS["AeroTrak2"],
-            at_note,
-        )
-    )
+    bars.append((
+        f"{aerotrak_name} PM3\n(lower bound)", at, example["mass_lower_low"],
+        example["mass_lower_high"], INSTRUMENT_COLORS["AeroTrak2"], at_note, np.nan,
+    ))
     if not np.isnan(pa):
-        bars.append(
-            (
-                "PurpleAir\n(uncorrected PM2.5)",
-                pa,
-                example["mass_mid_low"],
-                example["mass_mid_high"],
-                INSTRUMENT_COLORS["PurpleAir"],
-                "corrected /1.6 to /2.1\n(Delp & Singer 2020; Barkjohn et al. 2022)",
-            )
-        )
-    # MODULAIR-PM2 portal PM2.5: a single QA/QC-bounded reading (Section 3.2.3),
-    # so it is shown as a point with no correction band. NaN band edges signal
-    # the no-band case to the draw loop below.
+        bars.append((
+            "PurpleAir\n(cross-check)", pa, example["purpleair_ds_low_ug"],
+            example["purpleair_ds_high_ug"], INSTRUMENT_COLORS["PurpleAir"],
+            f"cf_atm to cf_1; band: AF {DS_AF_SITE_MIN:.2f} to {DS_AF_SITE_MAX:.2f} "
+            "(Delp & Singer 2020)\ndiamond: extended correction (Barkjohn et al. 2022)",
+            example["purpleair_bk_ext_ug"],
+        ))
     if not np.isnan(mod):
-        bars.append(
-            (
-                "MODULAIR-PM2\n(portal PM2.5)",
-                mod,
-                np.nan,
-                np.nan,
-                INSTRUMENT_COLORS["MODULAIR-PM2"],
-                "QA/QC-bounded (Section 3.2.3)",
-            )
-        )
+        mod_note = ("nephelometer saturated: lower limit (Section 3.2.3)"
+                    if example.get("modulair_saturated") else "portal PM2.5, no correction")
+        bars.append((
+            "MODULAIR-PM2\n(cross-check)", mod, np.nan, np.nan,
+            INSTRUMENT_COLORS["MODULAIR-PM2"], mod_note, np.nan,
+        ))
 
     with journal_style():
         fig, ax = plt.subplots(figsize=journal_figsize(6.0, aspect=4.25 / 6.0))
         y_positions = list(range(len(bars)))[::-1]
 
-        # x-range with headroom: low end below the smallest value, high end
-        # with room for the correction-factor annotations on a log axis.
-        all_vals = [v for b in bars for v in (b[1], b[2], b[3]) if not np.isnan(v)]
+        all_vals = [v for bar in bars for v in (bar[1], bar[2], bar[3], bar[6])
+                    if not np.isnan(v)]
         x_lo = min(all_vals) / 4.0
         x_hi = max(all_vals) * 4.0
         ax.set_xlim(x_lo, x_hi)
-
-        # All correction-factor notes are centered on the geometric midpoint of
-        # the log x-range (the visual center of the axes), so they stack in a
-        # single column and never run off either side regardless of each
-        # bar's value.
         note_x_center = np.sqrt(x_lo * x_hi)
 
-        for y, (label, raw, lo, hi, color, note) in zip(y_positions, bars):
-            has_band = not (np.isnan(lo) or np.isnan(hi))
-            if has_band:
-                # Corrected range as a shaded band.
-                ax.barh(
-                    y, hi - lo, left=lo, height=0.45, color=color, alpha=0.30,
-                    edgecolor=color, linewidth=0.75,
-                )
-            # Raw instrument reading as a point.
+        for y, (label, raw, lo, hi, color, note, extra) in zip(y_positions, bars):
+            if not (np.isnan(lo) or np.isnan(hi)):
+                ax.barh(y, hi - lo, left=lo, height=0.45, color=color, alpha=0.30,
+                        edgecolor=color, linewidth=0.75)
             ax.plot(raw, y, "o", color=color, markersize=5, zorder=5)
-            # Raw-value label below the point so it never overlaps the band or
-            # the correction note placed above. Black text: the lighter Wong
-            # colors fall under the 4.5:1 text contrast ACS asks for.
-            ax.annotate(
-                f"raw {raw:,.0f}",
-                xy=(raw, y), xytext=(0, -7), textcoords="offset points",
-                ha="center", va="top",
-            )
-            # Correction-factor note centered on the shared x-axis midpoint and
-            # anchored to the band's top edge (half of the 0.45 band height),
-            # so it clears the band and markers at any figure size.
-            ax.annotate(
-                note,
-                xy=(note_x_center, y + 0.225), xytext=(0, 2), textcoords="offset points",
-                ha="center", va="bottom",
-            )
+            # Black text: the lighter Wong colors fall under 4.5:1 contrast.
+            ax.annotate(f"raw {raw:,.0f}", xy=(raw, y), xytext=(0, -7),
+                        textcoords="offset points", ha="center", va="top")
+            if not np.isnan(extra):
+                ax.plot(extra, y, "D", color=color, markeredgecolor="black",
+                        markeredgewidth=0.6, markersize=5.5, zorder=6)
+                ax.annotate(f"{extra:,.0f}", xy=(extra, y), xytext=(0, -7),
+                            textcoords="offset points", ha="center", va="top")
+            ax.annotate(note, xy=(note_x_center, y + 0.225), xytext=(0, 2),
+                        textcoords="offset points", ha="center", va="bottom")
 
         ax.set_yticks(y_positions)
-        ax.set_yticklabels([b[0] for b in bars])
-        ax.set_ylim(-0.8, len(bars) - 0.2)
+        ax.set_yticklabels([bar[0] for bar in bars])
+        ax.set_ylim(-0.8, len(bars) - 0.1)
         ax.set_xscale("log")
         ax.set_xlabel(AXIS_LABELS["pm_mass"])
         ax.grid(axis="x", ls=":", lw=0.5, alpha=0.5)
@@ -771,54 +815,50 @@ def _fig_burn09_bars(example: dict, fig_dir: Path, overwrite: bool = False) -> l
         )
 
 
-def _fig_cross_burn(df: pd.DataFrame, fig_dir: Path) -> None:
+def _fig_cross_burn(df: pd.DataFrame, fig_dir: Path, overwrite: bool = False) -> list:
     """
-    Cross-burn figure (Figure S6): one panel per location, x = burn number, y =
-    corrected range as a vertical band from mass_lower_low to mass_upper_high.
-    Shared log y. The lower-bound (mass_lower_low) and upper-bound
-    (mass_upper_high) values are annotated next to each band so the bracket
-    endpoints are readable.
+    Cross-burn figure (Figure S9): one panel per location, x = burn number,
+    y = corrected bracket from mass_lower_low to mass_upper_high on a shared
+    log axis, with both endpoints annotated. Journal style, ISO-dated PDF and
+    600 dpi PNG.
+
+    Returns
+    -------
+    list of Path
+        Files written.
     """
     locations = ["bedroom2", "morning_room"]
     loc_labels = {"bedroom2": "Bedroom 2", "morning_room": "Morning Room"}
-    loc_color = {"bedroom2": LOC_COLORS["bedroom2"],
-                 "morning_room": LOC_COLORS["morning_room"]}
 
-    fig, axes = plt.subplots(1, 2, figsize=figsize("double", aspect=0.5),
-                             sharey=True)
-
-    for ax, loc in zip(axes, locations):
-        sub = df[df["location"] == loc].copy()
-        sub = sub.sort_values("burn", key=lambda s: s.str.replace("burn", "").astype(int))
-        if sub.empty:
-            ax.set_visible(False)
-            continue
-        xs = [int(b.replace("burn", "")) for b in sub["burn"]]
-        for x, (_, row) in zip(xs, sub.iterrows()):
-            lo = row["mass_lower_low"]
-            hi = row["mass_upper_high"]
-            ax.vlines(x, lo, hi, color=loc_color[loc], lw=8, alpha=0.45)
-            ax.plot(x, lo, "_", color=loc_color[loc], markersize=14)
-            ax.plot(x, hi, "_", color=loc_color[loc], markersize=14)
-            # Annotate the bracket endpoints so they are readable.
-            ax.annotate(f"{hi:.0f}", xy=(x, hi), xytext=(6, 2),
-                        textcoords="offset points", fontsize=_FS - 3,
-                        color=loc_color[loc], va="bottom")
-            ax.annotate(f"{lo:.0f}", xy=(x, lo), xytext=(6, -2),
-                        textcoords="offset points", fontsize=_FS - 3,
-                        color=loc_color[loc], va="top")
-        ax.set_yscale("log")
-        ax.set_xticks(xs)
-        ax.set_xticklabels([str(x) for x in xs], fontsize=_FS)
-        ax.set_xlim(min(xs) - 0.8, max(xs) + 0.8)
-        ax.set_xlabel("Burn number", fontsize=_FS)
-        ax.set_title(loc_labels[loc], fontsize=_FS)
-        ax.tick_params(labelsize=_FS)
-        ax.grid(axis="y", ls=":", alpha=0.4)
-
-    axes[0].set_ylabel("Corrected PM mass bracket (µg/m³)", fontsize=_FS)
-
-    save_fig(fig, fig_dir / "bracketing_cross_burn.png")
+    with journal_style():
+        fig, axes = plt.subplots(1, 2, figsize=journal_figsize(7.0, aspect=0.5), sharey=True)
+        for ax, loc in zip(axes, locations):
+            sub = df[df["location"] == loc].copy()
+            sub = sub.sort_values("burn", key=lambda s: s.str.replace("burn", "").astype(int))
+            if sub.empty:
+                ax.set_visible(False)
+                continue
+            color = LOC_COLORS[loc]
+            xs = [int(b.replace("burn", "")) for b in sub["burn"]]
+            for x, (_, row) in zip(xs, sub.iterrows()):
+                lo = row["mass_lower_low"]
+                hi = row["mass_upper_high"]
+                ax.vlines(x, lo, hi, color=color, lw=8, alpha=0.45)
+                ax.plot(x, lo, "_", color=color, markersize=14)
+                ax.plot(x, hi, "_", color=color, markersize=14)
+                ax.annotate(f"{hi:.0f}", xy=(x, hi), xytext=(6, 2),
+                            textcoords="offset points", va="bottom")
+                ax.annotate(f"{lo:.0f}", xy=(x, lo), xytext=(6, -2),
+                            textcoords="offset points", va="top")
+            ax.set_yscale("log")
+            ax.set_xticks(xs)
+            ax.set_xticklabels([str(x) for x in xs])
+            ax.set_xlim(min(xs) - 0.8, max(xs) + 0.8)
+            ax.set_xlabel("Burn number")
+            ax.set_title(loc_labels[loc])
+            ax.grid(axis="y", ls=":", alpha=0.4)
+        axes[0].set_ylabel("Corrected PM mass bracket (µg/m³)")
+        return save_pdf_png(fig, dated_stem(fig_dir, "bracketing_cross_burn"), overwrite=overwrite)
 
 
 # ==============================================================================
@@ -846,22 +886,33 @@ def _write_summary_md(df: pd.DataFrame, summary: dict, out_dir: Path) -> None:
         "AeroTrak), the true peak PM mass concentration is bracketed between a "
         "DustTrak-derived upper bound (raw reading divided by literature "
         "biomass-smoke correction factors of 1.6 to 4) and an AeroTrak-derived "
-        "lower bound (PM3 reading multiplied by a unit-density correction of "
-        "1.2 to 1.5). No coincidence-loss correction is applied to the AeroTrak: "
-        "the Poisson model gives L < 0.1% at observed peak count concentrations, "
-        "so the 1/(1-L) factor is effectively 1.000. All readings are the mean "
-        "of the top 10th percentile of each instrument over the peak interval "
-        "(later of garage-door closure and ignition, to PAC activation).",
+        "lower bound (unit-density PM3 reading multiplied by the Reid et al. "
+        "2005 effective-density factor of 1.2 to 1.5; the unit-density value is "
+        "also reported). No coincidence correction is applied to the AeroTrak: "
+        "above the Poisson rollover ceiling the measured count does not "
+        "uniquely determine the true count, so any multiplicative correction "
+        "would be arbitrary. All readings are the mean of the top 10th "
+        "percentile of each instrument over the peak interval (later of "
+        "garage-door closure and ignition, to PAC activation).",
+        "",
+        "PurpleAir and MODULAIR-PM readings are cross-checks, not bounds. The "
+        "PurpleAir export is cf_atm (sensor registered as outdoor); it is "
+        "converted to cf_1 and corrected with the Delp and Singer (2020) "
+        f"adjustment factors ({DS_AF_SITE_MIN} to {DS_AF_SITE_MAX}, regional "
+        f"{DS_AF_REGIONAL}) and with the Barkjohn et al. (2022) extended "
+        "correction, each applied to the 2-min readings before the top-10th-"
+        "percentile mean.",
         "",
         "## Coverage",
         "",
         f"{n} qualifying burn-location pairs: Bedroom 2 burns 3 and 4 "
-        "(DustTrak co-located there for burns 02-04), Morning Room burns 7-10 "
+        "(DustTrak in Bedroom 2 for burns 01-06), Morning Room burns 7-10 "
         "(DustTrak moved to the Morning Room on 2024-05-19). Burn 02 is excluded "
         "because the DustTrak record begins 2024-05-05, so no DustTrak was "
-        "co-located on the burn-02 day. Burns 05 and 06 are excluded from the "
-        "bracket because no DustTrak was co-located with an AeroTrak at either "
-        "location during those burns.",
+        "co-located on the burn-02 day. Burns 05 and 06 are excluded because "
+        "the DustTrak and AeroTrak1 were inside the sealed Bedroom 2 (peak PM3 "
+        "24 to 28 ug/m3), far below the high-concentration regime the bracket "
+        "addresses, and no DustTrak was in the Morning Room.",
         "",
         "## Cross-burn result",
         "",
@@ -877,7 +928,7 @@ def _write_summary_md(df: pd.DataFrame, summary: dict, out_dir: Path) -> None:
         f"{_fmt(summary['spread_corrected_min'], '.2f')} to "
         f"{_fmt(summary['spread_corrected_max'], '.2f')} "
         f"(median {_fmt(summary['spread_corrected_median'], '.2f')}), versus an "
-        f"uncorrected instrument spread of "
+        f"uncorrected DustTrak / AeroTrak ratio of "
         f"{_fmt(summary['spread_uncorrected_min'], '.2f')} to "
         f"{_fmt(summary['spread_uncorrected_max'], '.2f')} "
         f"(median {_fmt(summary['spread_uncorrected_median'], '.2f')}).",
@@ -907,9 +958,10 @@ def _write_summary_md(df: pd.DataFrame, summary: dict, out_dir: Path) -> None:
     lines.append("")
     lines.append(
         "| burn | location | DustTrak | AeroTrak PM3 | upper (low-high) | "
-        "lower (low-high) | spread corr | spread raw | consistent | inverted |"
+        "lower (low-high) | spread corr | DT/AT raw | consistent | inverted | "
+        "PurpleAir cf_atm | PurpleAir D&S | PurpleAir Barkjohn ext |"
     )
-    lines.append("|---|---|---|---|---|---|---|---|---|---|")
+    lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for _, r in df.iterrows():
         lines.append(
             f"| {r['burn']} | {r['location']} | {_fmt(r['dusttrak_ug'])} | "
@@ -918,7 +970,10 @@ def _write_summary_md(df: pd.DataFrame, summary: dict, out_dir: Path) -> None:
             f"{_fmt(r['mass_lower_low'])}-{_fmt(r['mass_lower_high'])} | "
             f"{_fmt(r['spread_corrected'], '.2f')} | "
             f"{_fmt(r['spread_uncorrected'], '.2f')} | "
-            f"{r['bracket_consistent']} | {r['bracket_inverted']} |"
+            f"{r['bracket_consistent']} | {r['bracket_inverted']} | "
+            f"{_fmt(r['purpleair_atm_ug'])} | "
+            f"{_fmt(r['purpleair_ds_low_ug'])}-{_fmt(r['purpleair_ds_high_ug'])} | "
+            f"{_fmt(r['purpleair_bk_ext_ug'])} |"
         )
 
     path = out_dir / "bracketing_summary.md"
@@ -935,6 +990,7 @@ def main() -> None:
     """Run the full bracketing pipeline and write all outputs."""
     warnings.filterwarnings("ignore", category=FutureWarning)
     apply_est_style()
+    overwrite = "--overwrite" in sys.argv
 
     out_dir = get_common_file("bracketing_analysis")
     fig_dir = get_common_file("bracketing_figures")
@@ -951,12 +1007,13 @@ def main() -> None:
     }
     reversal = _load_reversal_flags()
     qaqc = _load_qaqc_windows()
+    sat = _load_saturation_flags()
 
     print("Computing brackets...")
     results = []
     for burn_id, location in QUALIFYING_PAIRS:
         r = analyze_pair(
-            burn_id, location, events, df_dt, df_at_by_loc, df_pa, reversal, qaqc
+            burn_id, location, events, df_dt, df_at_by_loc, df_pa, reversal, qaqc, sat
         )
         results.append(r)
         print(
@@ -977,30 +1034,9 @@ def main() -> None:
     sens = _sensitivity(example)
     _write_sensitivity(sens, out_dir)
 
-    # OLD vs NEW comparison table for the 1.5 -> 1.6 low-end correction-factor
-    # change (the only correctness edit this pass). OLD values are the
-    # pre-change CSV figures, computed here as DustTrak/1.5 for direct
-    # comparison so the draft 3.2.4 numbers can be updated.
-    ex_dt = example["dusttrak_ug"]
-    ex_ll = example["mass_lower_low"]
-    old_uh = ex_dt / 1.5
-    new_uh = example["mass_upper_high"]
-    old_spread = old_uh / ex_ll if ex_ll > 0 else np.nan
-    new_spread = example["spread_corrected"]
-    print("\nOLD vs NEW (CF low end 1.5 -> 1.6):")
-    print(f"  Burn 09 mass_upper_high : {old_uh:.0f} -> {new_uh:.0f} ug/m3")
-    print(f"  Burn 09 spread_corrected: {old_spread:.2f} -> {new_spread:.2f}")
-    print(
-        f"  cross-burn corrected spread (median/min/max): "
-        f"~5.93/4.58/8.54 -> "
-        f"{summary['spread_corrected_median']:.2f}/"
-        f"{summary['spread_corrected_min']:.2f}/"
-        f"{summary['spread_corrected_max']:.2f}"
-    )
-
     print("\nWriting figures...")
-    _fig_burn09_bars(example, fig_dir)
-    _fig_cross_burn(df, fig_dir)
+    _fig_burn09_bars(example, fig_dir, overwrite=overwrite)
+    _fig_cross_burn(df, fig_dir, overwrite=overwrite)
 
     print("\nWriting markdown...")
     _write_summary_md(df, summary, out_dir)

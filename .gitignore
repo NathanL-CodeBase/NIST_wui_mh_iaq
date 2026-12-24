@@ -243,3 +243,23 @@ $RECYCLE.BIN/
 *.tmp
 ~$*.xlsx
 ~$*.docx
+
+# --- Secrets and credentials (NIST/DOC guidance) ---
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.cer
+*.crt
+*.jks
+*.keystore
+id_rsa
+id_rsa.*
+id_ecdsa
+id_ecdsa.*
+id_ed25519
+id_ed25519.*
+*.secret
+credentials.json
+data_config.json

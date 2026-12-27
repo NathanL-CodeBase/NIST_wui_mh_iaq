@@ -34,6 +34,8 @@
     Created: 2026-12-27
     Update log:
         2026-12-27: Initial version.
+        2026-12-27: TOC step now runs toc_visual_abstract.py (this paper);
+            toc_figure_script.py makes the companion paper's TOC and is not run.
     Windows PowerShell 5.1 compatible.
 #>
 param(
@@ -116,7 +118,7 @@ $steps = @(
     @{ Script = "src/decay_window_sensitivity.py";         Flag = $true;  Note = "SI decay-window sensitivity" },
     @{ Script = "src/smps_heatmap.py";                     Flag = $false; Note = "SI SMPS heatmaps, Burn 10" },
     @{ Script = "src/smps_size_distribution_comparison.py"; Flag = $false; Note = "SI SMPS size distributions" },
-    @{ Script = "src/toc_figure_script.py";                Flag = $false; Note = "TOC graphic" }
+    @{ Script = "src/toc_visual_abstract.py";              Flag = $true;  Note = "Visual abstract (TOC graphic)" }
 )
 
 $results = @()

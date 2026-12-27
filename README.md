@@ -92,7 +92,8 @@ NIST_wui_mh_iaq/
 │   │ # Data Processing & Utilities
 │   ├── remove_aerotrak_dup_data.py
 │   ├── mh_relay_control_log.py
-│   ├── toc_figure_script.py          # Publication TOC figure generator
+│   ├── toc_figure_script.py          # Companion-paper TOC figure (published)
+│   ├── toc_visual_abstract.py        # Instrument-paper visual abstract (TOC graphic)
 │   │
 │   │ # Data Release (MIDAS)
 │   └── data_release/                 # Builds the public tidy-CSV PM data release
@@ -311,7 +312,8 @@ WUI_smoke/
 - **`fig_style.py`**: Shared ES&T Air figure styling for the Section 3.2 instrument figures: single source of truth for matplotlib settings, column widths (single, 1.5, and double), and the colorblind-safe Okabe-Ito categorical palette used by the bracketing, MODULAIR-PM peak-window, MODULAIR-PM post-peak, AeroTrak coincidence, and SMPS reversal figures
 - **`remove_aerotrak_dup_data.py`**: Duplicate AeroTrak timestamp removal
 - **`mh_relay_control_log.py`**: HVAC relay control log processing
-- **`toc_figure_script.py`**: Publication table of contents figure generator
+- **`toc_figure_script.py`**: Table of contents figure for the companion paper (Lima et al. 2026, ACS ES&T Air, https://doi.org/10.1021/acsestair.6c00137); kept to reproduce the published graphic, not run by `regenerate_figures.ps1`
+- **`toc_visual_abstract.py`**: Visual abstract (TOC graphic) for the instrument paper at the ACS size of 3.25 x 1.75 in: schematic floor plan with the smoke path from the barrel through the open overhead garage door to the Morning Room and Bedroom 2. The right half shows schematic (not measured) responses of a photometer, an optical particle counter, and a low-cost sensor to one smoke peak. Writes dated PDF, PNG, and RGB TIF at 600 dpi
 
 #### Data Release (`src/data_release/`)
 Builds the public PM data release: one tidy CSV per instrument product plus a manifest and a generated dataset README, written to the MIDAS release directory. No raw data are written or committed, no artifact corrections are applied, and timestamps keep each instrument's native clock. Existing outputs are never overwritten silently; a name collision is versioned with an ISO date suffix. Run under the project environment:

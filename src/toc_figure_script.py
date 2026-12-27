@@ -1,6 +1,10 @@
 """
 WUI TOC Figure: Single Burn PM2.5 Equivalent Comparison
 
+Companion paper only: this is the plot panel of the TOC graphic for Lima et al.
+(2026), ACS ES&T Air, https://doi.org/10.1021/acsestair.6c00137. The instrument
+paper's visual abstract is src/toc_visual_abstract.py.
+
 This script generates a high-quality figure for the Table of Contents (TOC) of a paper,
 showing PM2.5 equivalent data for all instruments for a single burn.
 
@@ -21,6 +25,7 @@ Instrument Label Mapping:
 Author: Nathan Lima
 Date: 2024-2025
 Updated: 2026-12-27 (data paths resolved through data_config.json instead of ./burn_data).
+Updated: 2026-12-27 (marked as the companion paper's TOC; removed from regenerate_figures.ps1).
 """
 
 # %% IMPORT MODULES

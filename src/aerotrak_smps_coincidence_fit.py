@@ -42,6 +42,8 @@ Update log:
                 (manuscript_drafts/WUI_Instruments/review_checks_2026-12-21/
                 scripts/coincidence_smps_checks.py) onto the project loaders,
                 burn log, and journal figure style.
+    2026-12-27  Added --overwrite; without it, same-day outputs are not
+                replaced and the run stops with FileExistsError.
 """
 
 import sys
@@ -474,7 +476,8 @@ def smps_volume_check(burn_log: pd.DataFrame, smps: dict) -> pd.DataFrame:
 # ==============================================================================
 
 
-def plot_true_vs_reported(points: pd.DataFrame, k: float, v_fit: float, show_fit: bool, stem) -> None:
+def plot_true_vs_reported(points: pd.DataFrame, k: float, v_fit: float, show_fit: bool, stem,
+                          overwrite: bool = False) -> None:
     """AeroTrak1 reported total against the SMPS-based true count."""
     # Methods:
     # 1. AeroTrak1 total count (all channels, >= 0.3 um) interpolated to each SMPS scan midpoint.
@@ -502,7 +505,7 @@ def plot_true_vs_reported(points: pd.DataFrame, k: float, v_fit: float, show_fit
         ax.set_xlabel(f"SMPS-based true count, {k:.2f} × SMPS 300 nm to 437 nm (cm$^{{-3}}$)")
         ax.set_ylabel("AeroTrak1 reported total, ≥ 0.3 µm (cm$^{-3}$)")
         ax.legend(fontsize=7, frameon=False, ncol=2, loc="upper right")
-        save_pdf_png(fig, stem)
+        save_pdf_png(fig, stem, overwrite=overwrite)
 
 
 def _reversal_panel(ax, d: pd.DataFrame, ign, gc, band: pd.Series | None, legend: bool) -> None:
@@ -521,7 +524,7 @@ def _reversal_panel(ax, d: pd.DataFrame, ign, gc, band: pd.Series | None, legend
         ax.legend(fontsize=7, frameon=False, loc="upper right")
 
 
-def plot_reversal_figures(at1, at2, burn_log, smps, stem_main, stem_si) -> None:
+def plot_reversal_figures(at1, at2, burn_log, smps, stem_main, stem_si, overwrite: bool = False) -> None:
     """Main-text Burn 3 Bedroom 2 panel and the SI per-record grid."""
     # Methods:
     # 1. AeroTrak 1-min counts per channel and total, clock-shifted as in aerotrak_coincidence.py.
@@ -546,7 +549,7 @@ def plot_reversal_figures(at1, at2, burn_log, smps, stem_main, stem_si) -> None:
         _reversal_panel(ax, d, ign, gc, band_slice("burn3", ign, gc), legend=True)
         ax.set_xlabel("Minutes from ignition")
         ax.set_ylabel("Number concentration (cm$^{-3}$)")
-        save_pdf_png(fig, stem_main)
+        save_pdf_png(fig, stem_main, overwrite=overwrite)
 
     records = [("AeroTrak1", b) for b in OPEN_BEDROOM_BURNS] + [("AeroTrak2", b) for b in BURN_COVERAGE["AeroTrak2"]]
     ncol = 3
@@ -569,7 +572,7 @@ def plot_reversal_figures(at1, at2, burn_log, smps, stem_main, stem_si) -> None:
         fig.legend(handles, labels, loc="outside upper center", ncol=2, fontsize=7, frameon=False)
         fig.supxlabel("Minutes from ignition (vertical line: garage closure)", fontsize=8)
         fig.supylabel("Number concentration (cm$^{-3}$)", fontsize=8)
-        save_pdf_png(fig, stem_si)
+        save_pdf_png(fig, stem_si, overwrite=overwrite)
 
 
 # ==============================================================================
@@ -645,6 +648,12 @@ def main() -> None:
     """Run every check and write tables, figures, and the summary."""
     warnings.filterwarnings("ignore", category=pd.errors.PerformanceWarning)
     warnings.filterwarnings("ignore", category=FutureWarning)
+    overwrite = "--overwrite" in sys.argv
+
+    def _guard(path):
+        if path.exists() and not overwrite:
+            raise FileExistsError(f"{path} exists. Rerun with --overwrite to replace it.")
+        return path
 
     out_dir = get_common_file("coincidence_analysis")
     fig_dir = get_common_file("coincidence_figures")
@@ -685,19 +694,22 @@ def main() -> None:
         ("smps_fitted_V_sensitivity", sens),
         ("smps_volume_extrapolation", vol),
     ):
-        p = dated_stem(out_dir, name).with_suffix(".csv")
+        p = _guard(dated_stem(out_dir, name).with_suffix(".csv"))
         df.to_csv(p, index=False, float_format="%.6g")
         print(f"    [CSV] {p.name}")
 
-    plot_true_vs_reported(points, k, v_fit, False, dated_stem(fig_dir, "aerotrak1_reported_vs_smps_true_spec"))
-    plot_true_vs_reported(points, k, v_fit, True, dated_stem(fig_dir, "aerotrak1_reported_vs_smps_true_fit"))
+    plot_true_vs_reported(points, k, v_fit, False, dated_stem(fig_dir, "aerotrak1_reported_vs_smps_true_spec"),
+                          overwrite=overwrite)
+    plot_true_vs_reported(points, k, v_fit, True, dated_stem(fig_dir, "aerotrak1_reported_vs_smps_true_fit"),
+                          overwrite=overwrite)
     plot_reversal_figures(
         at1, at2, burn_log, smps,
         dated_stem(fig_dir, "reversal_channels_burn3_bedroom2"),
         dated_stem(fig_dir, "reversal_channels_all_records"),
+        overwrite=overwrite,
     )
     write_summary(
-        dated_stem(out_dir, "aerotrak_smps_coincidence_summary").with_suffix(".md"),
+        _guard(dated_stem(out_dir, "aerotrak_smps_coincidence_summary").with_suffix(".md")),
         met, ratios, sens, vol, k, len(ratio),
     )
     print("Done.")

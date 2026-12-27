@@ -41,6 +41,7 @@ Update log:
         shared Wong palette with a line style per instrument, saves the HTML
         instead of opening it, and adds a static journal-style PDF/PNG.
     2026-12-27: data paths resolved through data_config.json instead of ./burn_data.
+    2026-12-27: --overwrite replaces same-day figure files.
 """
 
 # %% IMPORT MODULES
@@ -1222,7 +1223,8 @@ def main():
 
         # Create comparison plot for the specified burn
         print(f"\nCreating comparison plot for {BURN_TO_PLOT}...")
-        plot_burn_comparison(BURN_TO_PLOT, script_metadata=metadata)
+        plot_burn_comparison(BURN_TO_PLOT, script_metadata=metadata,
+                             overwrite="--overwrite" in sys.argv)
 
     except (ValueError, TypeError, KeyError, AttributeError, FileNotFoundError, OSError) as e:
         print(f"Error in main function: {e}")

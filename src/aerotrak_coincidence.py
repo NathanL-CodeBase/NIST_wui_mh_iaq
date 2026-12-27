@@ -37,6 +37,7 @@ Updated: 2026-12-27 (coincidence loss and the Poisson maximum now use the TOTAL
     data-based sensing volume, fitted against the SMPS, is computed in
     src/aerotrak_smps_coincidence_fit.py.)
 Updated: 2026-12-27 (figure labels in cm⁻³).
+Updated: 2026-12-27 (--overwrite replaces same-day figure files).
 """
 
 import sys
@@ -1987,7 +1988,7 @@ def main() -> None:
 
     print("\nGenerating matplotlib figures...")
     _mpl_small_multiples(all_results, df_at1, df_at2)
-    _mpl_overlay(all_results)
+    _mpl_overlay(all_results, overwrite="--overwrite" in sys.argv)
     _mpl_loss_vs_peakmass(all_results)
 
     print("\nWriting CSV outputs...")

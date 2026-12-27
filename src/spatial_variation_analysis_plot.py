@@ -53,6 +53,7 @@ Update log:
     2026-10-16 (N. Lima): R_sub figure moved to the same style and size as the
         arrival-lag figure (both 3.33 x 3.00 in, burn-number x-axis) with a
         plain two-line y-axis label in place of the R_sub symbol.
+    2026-12-27: --overwrite replaces same-day figure files.
 """
 
 import os
@@ -945,8 +946,9 @@ def main():
     print(f"{'=' * 60}")
     # Use the full AeroTrak sheet (all burns), not the CR-Box-filtered subset.
     aerotrak_full, _ = load_spatial_variation_data(EXCEL_FILE_PATH)
-    plot_arrival_lag(aerotrak_full, OUTPUT_DIR)
-    plot_r_sub(aerotrak_full, OUTPUT_DIR)
+    overwrite = "--overwrite" in sys.argv
+    plot_arrival_lag(aerotrak_full, OUTPUT_DIR, overwrite=overwrite)
+    plot_r_sub(aerotrak_full, OUTPUT_DIR, overwrite=overwrite)
 
     print("\n" + "=" * 80)
     print("PLOTTING COMPLETE")

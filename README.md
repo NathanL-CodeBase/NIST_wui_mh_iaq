@@ -206,6 +206,16 @@ python src/spatial_variation_analysis.py
 python src/spatial_variation_analysis_plot.py
 ```
 
+### Regenerating the instrument-paper figures
+
+From the repo root in Windows PowerShell, with the `wui` conda environment and this machine's `data_config.json` in place:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\regenerate_figures.ps1
+```
+
+The script checks `data_config.json` for every key the figure scripts read, then runs them in dependency order and prints a pass/fail summary. Outputs carry today's date; add `-Overwrite` to replace files already written today.
+
 ### Data Structure
 
 Ensure your data files are organized as follows:

@@ -25,6 +25,7 @@ Dependencies:
 
 Author: Nathan Lima
 Date: 2024-2025
+Updated: 2026-12-27 (data paths resolved through data_config.json instead of ./burn_data; SMPS file names corrected to the Burn 2 exports (05022024)).
 """
 
 # %% RUN
@@ -52,7 +53,7 @@ data_root = get_data_root()  # Portable path - auto-configured  # USER ENTERED P
 os.chdir(str(data_root))
 
 # %% RUN Load and process SMPS #/cm3
-SMPS_path = "./burn_data/smps/MH_apollo_bed_05012024_numConc.xlsx"
+SMPS_path = get_instrument_path("smps") / "MH_apollo_bed_05022024_NumConc.xlsx"
 SMPS_df = pd.read_excel(SMPS_path, sheet_name="all_data")
 
 # Combine 'Date' and 'Start Time' into a single datetime column
@@ -88,7 +89,7 @@ SMPS_df["min_from_peak"] = (SMPS_df["Datetime"] - start_time).dt.total_seconds()
 
 # %% RUN Load and process SMPS #/cm3 (mass concentration)
 SMPS_path2 = (
-    "./burn_data/smps/MH_apollo_bed_05010024_MassConc.xlsx"  # Corrected file path
+    get_instrument_path("smps") / "MH_apollo_bed_05022024_MassConc.xlsx"
 )
 SMPS_df2 = pd.read_excel(SMPS_path2, sheet_name="all_data")
 

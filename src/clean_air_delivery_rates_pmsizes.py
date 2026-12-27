@@ -1939,7 +1939,7 @@ def plot_pm_data(data, instrument):
                     line_color="black",
                     line_width=1,
                     line_dash="dashed",
-                    legend_label="CR Box on",
+                    legend_label="Air cleaner on",
                 )
 
         # --- Decay Plotting Section Using Pre-calculated Parameters ---

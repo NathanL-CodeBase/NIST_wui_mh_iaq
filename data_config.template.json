@@ -6,15 +6,15 @@
   "instruments": {
     "aerotrak_bedroom": {
       "path": "PATH_TO_DATA_ROOT/burn_data/aerotraks/bedroom2",
-      "description": "AeroTrak 9510 optical particle counter - Bedroom2 location",
+      "description": "AeroTrak 9306-V2 optical particle counter - Bedroom2 location",
       "file_pattern": "*.xlsx",
-      "notes": "Size-resolved PM (0.5-25 µm), time shift: 2.16 min"
+      "notes": "Size-resolved counts, six channels (0.3-25 µm), time shift: 2.16 min"
     },
     "aerotrak_kitchen": {
       "path": "PATH_TO_DATA_ROOT/burn_data/aerotraks/kitchen",
-      "description": "AeroTrak 9510 optical particle counter - Kitchen/Morning Room location",
+      "description": "AeroTrak 9306-V2 optical particle counter - Kitchen/Morning Room location",
       "file_pattern": "*.xlsx",
-      "notes": "Size-resolved PM (0.5-25 µm), time shift: 5 min"
+      "notes": "Size-resolved counts, six channels (0.3-25 µm), time shift: 5 min"
     },
     "dusttrak": {
       "path": "PATH_TO_DATA_ROOT/burn_data/dusttrak",
@@ -30,7 +30,7 @@
     },
     "purpleair": {
       "path": "PATH_TO_DATA_ROOT/burn_data/purpleair",
-      "description": "PurpleAir PA-II-SD low-cost PM sensors",
+      "description": "PurpleAir Classic PA-II low-cost PM sensors",
       "file_pattern": "*.xlsx",
       "notes": "PM2.5 measurements (Burns 6-10 only)"
     },
@@ -78,7 +78,14 @@
     "output_figures": "PATH_TO_DATA_ROOT/Paper_figures",
     "bracketing_analysis": "PATH_TO_DATA_ROOT/burn_data/bracketing_analysis",
     "bracketing_figures": "PATH_TO_DATA_ROOT/Paper_figures/bracketing_figures",
-    "midas_release": "PATH_TO_DATA_ROOT/midas_release"
+    "midas_release": "PATH_TO_DATA_ROOT/midas_release",
+    "burn_calcs": "PATH_TO_DATA_ROOT/burn_data/burn_calcs",
+    "coincidence_analysis": "PATH_TO_DATA_ROOT/burn_data/coincidence_analysis",
+    "coincidence_figures": "PATH_TO_DATA_ROOT/Paper_figures/coincidence_figures",
+    "quantaq_analysis": "PATH_TO_DATA_ROOT/burn_data/quantaq_analysis",
+    "quantaq_figures": "PATH_TO_DATA_ROOT/Paper_figures/quantaq_figures",
+    "smps_export": "PATH_TO_DATA_ROOT/burn_data/smps_export",
+    "kcl_cadr_smps": "PATH_TO_DATA_ROOT/burn_data/smps/20230320_chamber_conc.txt"
   },
 
   "notes": [

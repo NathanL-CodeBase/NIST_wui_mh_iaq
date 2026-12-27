@@ -54,6 +54,7 @@ Update log:
         peak-window shading, add a PAC-on line, and save as ISO-dated PDF and
         600 dpi PNG. The legacy normalized small-multiples, overlay, and +2 h
         bias bar figures are no longer regenerated. Added --overwrite.
+    2026-12-27: axis labels in cm⁻³; 'PAC on' relabelled 'Air cleaner on'; burn numbers without a leading zero.
 """
 
 import argparse
@@ -899,7 +900,7 @@ def _bokeh_pair(rec: dict, fig_dir: Path) -> None:
         r = p_mid.line(sub["timestamp"], pd.to_numeric(sub[b], errors="coerce"),
                        color=_OPC_FIG_COLORS[b], line_width=1.4)
         items.append(LegendItem(label=f"{b} ({_OPC_FIG_LABELS[b]})", renderers=[r]))
-    p_mid.yaxis.axis_label = "OPC-N3 (#/cm³)"
+    p_mid.yaxis.axis_label = "OPC-N3 (cm⁻³)"
     _decay_band(p_mid, t0, t_end)
     _event_spans(p_mid, rec)
     p_mid.add_layout(Legend(items=items, click_policy="hide", label_text_font_size="8pt"), "right")
@@ -913,7 +914,7 @@ def _bokeh_pair(rec: dict, fig_dir: Path) -> None:
         m = (at_ts >= t_lo) & (at_ts <= t_hi)
         p_bot.line(at_ts[m], pd.to_numeric(at_vals[m], errors="coerce"),
                    color=AEROTRAK_COLOR, line_width=1.6)
-    p_bot.yaxis.axis_label = "AeroTrak Ch1 (#/cm3)"
+    p_bot.yaxis.axis_label = "AeroTrak Ch1 (cm⁻³)"
     p_bot.xaxis.axis_label = "Local time (EDT)"
     _decay_band(p_bot, t0, t_end)
     _event_spans(p_bot, rec)
@@ -1019,7 +1020,7 @@ def _mpl_post_peak_pm25_v2(results: list, df_at_by_loc: dict, fig_dir: Path,
         t0, t_end = rec["t_ref"], rec["_t_end"]
         x_hi = _hours_since(pd.Series([t_end]), t0).iloc[0] if pd.notna(t_end) else MAX_WIN_HR
         burn_no = int(rec["burn"].replace("burn", ""))
-        ax_m.set_ylabel(f"Burn {burn_no:02d}", fontsize=_FS - 1)
+        ax_m.set_ylabel(f"Burn {burn_no}", fontsize=_FS - 1)
 
         # Mass column.
         portal = load_portal_burn(unit, rec["burn"])
@@ -1063,7 +1064,7 @@ def _mpl_post_peak_pm25_v2(results: list, df_at_by_loc: dict, fig_dir: Path,
         Line2D([0], [0], color=AEROTRAK_COLOR, lw=1.1, ls="--",
                label="AeroTrak2: PM3 (left), Ch1 0.3 µm to 0.5 µm (right)"),
         Line2D([0], [0], color=EVENT_COLOR, lw=0.9, ls=GARAGE_LS, label="Garage closed"),
-        Line2D([0], [0], color=EVENT_COLOR, lw=0.9, ls=PAC_LS, label="PAC on"),
+        Line2D([0], [0], color=EVENT_COLOR, lw=0.9, ls=PAC_LS, label="Air cleaner on"),
     ]
     fig.legend(handles=handles, loc="upper center", ncol=2, fontsize=_FS - 3, frameon=False,
                bbox_to_anchor=(0.5, 1.0 + 0.75 / (1.6 * nrows + 0.8)))
@@ -1123,7 +1124,7 @@ def _mpl_bedroom_smps_v2(results: list, fig_dir: Path, overwrite: bool = False) 
         ax.axvline(2.0, color=SHADE, lw=0.8, ls=":")
         burn_no = int(rec["burn"].replace("burn", ""))
         sealed = " (sealed)" if rec["burn"] in ("burn5", "burn6") else ""
-        ax.set_title(f"Burn {burn_no:02d}{sealed}", fontsize=_FS - 1)
+        ax.set_title(f"Burn {burn_no}{sealed}", fontsize=_FS - 1)
         ax.tick_params(labelsize=_FS - 2)
     for ax in axes[len(pairs):]:
         ax.set_visible(False)
@@ -1135,7 +1136,7 @@ def _mpl_bedroom_smps_v2(results: list, fig_dir: Path, overwrite: bool = False) 
         Line2D([0], [0], color=SMPS_COLOR, lw=1.1, marker="o", ms=3, label="SMPS 300 nm to 437 nm"),
         Line2D([0], [0], color=AEROTRAK_COLOR, lw=1.0, ls="--", label="AeroTrak1 Ch1 (0.3 µm to 0.5 µm)"),
         Line2D([0], [0], color=EVENT_COLOR, lw=0.9, ls=GARAGE_LS, label="Garage closed"),
-        Line2D([0], [0], color=EVENT_COLOR, lw=0.9, ls=PAC_LS, label="PAC on"),
+        Line2D([0], [0], color=EVENT_COLOR, lw=0.9, ls=PAC_LS, label="Air cleaner on"),
         Line2D([0], [0], color=SHADE, lw=0.8, ls=":", label="Garage closure + 2 h"),
     ]
     fig.legend(handles=handles, loc="lower right", ncol=1, fontsize=_FS - 3,

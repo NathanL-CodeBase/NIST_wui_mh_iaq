@@ -105,6 +105,7 @@ Update log:
     2026-10-16 (N. Lima): Section 3.3 text printout now reports the arrival lag
         as Bedroom 2 minus Morning Room (positive = Morning Room first). The
         stored arrival_lag_min_* columns keep their original sign.
+    2026-12-27: edited peak-concentration file located through data_config.json.
 """
 
 import os
@@ -664,7 +665,7 @@ def process_quantaq_data(file_path, instrument="QuantAQB"):
 
 def load_peak_concentrations():
     """Load peak concentration data from Excel file"""
-    peak_file = "./burn_data/peak_concentrations_all_instruments_edited.xlsx"
+    peak_file = get_common_file("peak_concentrations").with_name("peak_concentrations_all_instruments_edited.xlsx")
 
     try:
         # Read the data sheet

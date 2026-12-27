@@ -15,6 +15,7 @@ Update log:
     2026-10-16: Initial version, for the poster and manuscript figure update
         (burn 9 Morning Room comparison, AeroTrak coincidence overlay,
         arrival lag, MODULAIR-PM QA/QC time series).
+    2026-12-27: count-concentration axis labels in cm⁻³.
 """
 
 from contextlib import contextmanager
@@ -54,8 +55,8 @@ AXIS_LABELS = {
     "pm": "PM concentration (µg/m³)",
     "pm_mass": "PM mass concentration (µg/m³)",
     "pm1": "PM1 (µg/m³)",
-    "aerotrak_ch1": "0.3 µm to 0.5 µm (#/cm³)",
-    "opc_bin0": "OPC-N3 bin 0 (#/cm³)",
+    "aerotrak_ch1": "0.3 µm to 0.5 µm (cm⁻³)",
+    "opc_bin0": "OPC-N3 bin 0 (cm⁻³)",
     # QuantAQ documents neph_bin0 only as "particles"; the PMS5003 native field
     # is per 0.1 L, but the QuantAQ firmware scaling is not documented.
     "neph_bin0": "PMS5003 bin 0 (particles)",

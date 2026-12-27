@@ -66,6 +66,7 @@ Configuration:
 
 Author: Nathan Lima
 Date: 2024-2025
+Updated: 2026-12-27 (data paths resolved through data_config.json instead of ./burn_data; axis labels in cm⁻³).
 Reference: ISO 15900 (Particle size distribution measurement)
 """
 
@@ -91,6 +92,9 @@ from src.data_paths import get_data_root, get_instrument_path, get_common_file
 
 # Set the absolute path for the data files
 data_root = get_data_root()  # Portable path - auto-configured
+# Later joins below expect absolute_path; it was never defined after the
+# move to data_paths, so every run stopped with a NameError.
+absolute_path = str(data_root)
 
 # Directory for output
 output_dir = os.path.join(absolute_path, str(get_common_file('output_figures')))
@@ -157,7 +161,7 @@ smps_filenames = [
 combined_smps_data = pd.DataFrame()
 
 for smps_filename in smps_filenames:
-    smps_path = os.path.join(absolute_path, f"burn_data/smps/{smps_filename}")
+    smps_path = get_instrument_path("smps") / smps_filename
     smps_data = pd.read_excel(smps_path, sheet_name="all_data")
 
     # Drop the 'Total Concentration(#/cm³)' column if it exists
@@ -222,7 +226,7 @@ output_notebook()
 # Create a figure for the plot
 p = figure(
     x_axis_label="DateTime",
-    y_axis_label="Particulate Matter Particle Count (#/cm³)",
+    y_axis_label="Particulate Matter Particle Count (cm⁻³)",
     x_axis_type="datetime",
     y_axis_type="log",
     width=1200,
@@ -283,7 +287,7 @@ output_file(os.path.join(output_dir, f"{burn_number}_SMPS_finePM_comparison.html
 # Create a figure for the plot
 p = figure(
     x_axis_label="DateTime",
-    y_axis_label="Particulate Matter Particle Count (#/cm³)",
+    y_axis_label="Particulate Matter Particle Count (cm⁻³)",
     x_axis_type="datetime",
     y_axis_type="log",
     width=1200,

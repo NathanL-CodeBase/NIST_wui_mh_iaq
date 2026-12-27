@@ -44,6 +44,7 @@ Usage:
 
 Author: Nathan Lima
 Date: 2024-2025
+Updated: 2026-12-27 (AeroTrak folder taken from data_config.json).
 """
 
 import pandas as pd
@@ -56,11 +57,11 @@ script_dir = Path(__file__).parent
 repo_root = script_dir.parent
 sys.path.insert(0, str(repo_root))
 
-from src.data_paths import get_data_root
+from src.data_paths import get_instrument_path
 
 # Define the base directory containing the folders - using portable path
-data_root = get_data_root()
-base_directory = str(data_root / "burn_data" / "aerotraks")
+# Both AeroTrak folders sit under one parent; take it from data_config.json
+base_directory = str(get_instrument_path("aerotrak_bedroom").parent)
 
 # List of folders to process
 folders = ["bedroom2", "kitchen"]

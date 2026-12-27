@@ -56,6 +56,7 @@ Configuration:
 
 Author: Nathan Lima
 Date: 2024-2025
+Updated: 2026-12-27 (data paths resolved through data_config.json instead of ./burn_data; legend units cm⁻³ and µg/m³ (was µg/cm³)).
 """
 
 # %% import needed modules, set absolute path for the data files, select burn
@@ -66,6 +67,14 @@ from datetime import datetime
 from bokeh.plotting import figure, show
 from bokeh.io import output_notebook, output_file
 from bokeh.models import (
+    ColumnDataSource,
+    DatetimeTickFormatter,
+    HoverTool,
+    TapTool,
+    LinearAxis,
+    Range1d,
+    LogTicker,
+)
 
 import sys
 from pathlib import Path
@@ -77,18 +86,13 @@ sys.path.insert(0, str(repo_root))
 
 from src.data_paths import get_data_root, get_instrument_path, get_common_file
 
-    ColumnDataSource,
-    DatetimeTickFormatter,
-    HoverTool,
-    TapTool,
-    LinearAxis,
-    Range1d,
-    LogTicker,
-)
 from bokeh.palettes import Blues, Greens, Reds, Purples
 
 # Set the absolute path for the data files
 data_root = get_data_root()  # Portable path - auto-configured
+# Later joins below expect absolute_path; it was never defined after the
+# move to data_paths, so every run stopped with a NameError.
+absolute_path = str(data_root)
 
 # Directory for output
 output_dir = os.path.join(absolute_path, str(get_common_file('output_figures')))
@@ -130,7 +134,7 @@ door_closed_time_full = (
 
 # %%
 # Load VOCUS data for burn10
-vocus_path = os.path.join(absolute_path, "burn_data/VOCUS/May31_2024_VOCUSdata.xlsx")
+vocus_path = data_root / "burn_data" / "VOCUS" / "May31_2024_VOCUSdata.xlsx"
 vocus_data = pd.read_excel(
     vocus_path, parse_dates=["datetime_EDT"], index_col="datetime_EDT"
 )
@@ -233,7 +237,7 @@ if all(bin in quantaq_data.columns for bin in all_bin_columns):
 
 # %%
 # Load the PurpleAirK data
-purpleair_path = os.path.join(absolute_path, "burn_data/purpleair/garage-kitchen.xlsx")
+purpleair_path = get_instrument_path("purpleair") / "garage-kitchen.xlsx"
 purpleair_data = pd.read_excel(
     purpleair_path,
     sheet_name="(P2)kitchen",
@@ -280,7 +284,7 @@ purpleair_data = purpleair_data[
 # %%
 # Prepare to output the plot in the notebook
 output_notebook()
-output_file(os.path.join(absolute_path, f"burn_data/figure/{burn_number}_testing.html"))
+output_file(str(data_root / "burn_data" / "figure" / f"{burn_number}_testing.html"))
 
 # Create a figure for the plot
 p = figure(
@@ -333,7 +337,7 @@ p.line(
     source=source_aerotrak,
     line_width=2,
     color=aerotrak_color[0],
-    legend_label="AeroTrak total PM (#/cm³)",
+    legend_label="AeroTrak total PM (cm⁻³)",
 )
 
 # Plot PurpleAir data
@@ -349,7 +353,7 @@ p.line(
     source=source_purpleair,
     line_width=2,
     color=purpleair_color[0],
-    legend_label="PurpleAir PM2.5 (µg/cm³)",
+    legend_label="PurpleAir PM2.5 (µg/m³)",
 )
 
 # Plot QuantAQ data without filtering

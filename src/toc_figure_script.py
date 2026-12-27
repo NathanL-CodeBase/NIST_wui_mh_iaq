@@ -20,6 +20,7 @@ Instrument Label Mapping:
 
 Author: Nathan Lima
 Date: 2024-2025
+Updated: 2026-12-27 (data paths resolved through data_config.json instead of ./burn_data).
 """
 
 # %% IMPORT MODULES
@@ -110,7 +111,7 @@ INSTRUMENT_CONFIG = {
         "display_name": "OPC1K",
     },
     "DustTrak": {
-        "file_path": "./burn_data/dusttrak/all_data.xlsx",
+        "file_path": str(get_instrument_path("dusttrak") / "all_data.xlsx"),
         "process_function": "process_dusttrak_data",
         "time_shift": 7,
         "process_pollutants": [
@@ -125,7 +126,7 @@ INSTRUMENT_CONFIG = {
         "display_name": "Nef+OPC1",
     },
     "MiniAMS": {
-        "file_path": "./burn_data/mini-ams/WUI_AMS_Species.xlsx",
+        "file_path": str(get_instrument_path("miniams") / "WUI_AMS_Species.xlsx"),
         "process_function": "process_miniams_data",
         "time_shift": 0,
         "process_pollutants": [
@@ -141,7 +142,7 @@ INSTRUMENT_CONFIG = {
         "display_name": "MiniAMS",
     },
     "PurpleAirK": {
-        "file_path": "./burn_data/purpleair/garage-kitchen.xlsx",
+        "file_path": str(get_instrument_path("purpleair") / "garage-kitchen.xlsx"),
         "process_function": "process_purpleairk_data",
         "time_shift": 0,
         "process_pollutants": ["PM2.5 (µg/m³)"],
@@ -177,7 +178,7 @@ INSTRUMENT_CONFIG = {
         "display_name": "Nef+OPC2K",
     },
     "SMPS": {
-        "file_path": "./burn_data/smps",
+        "file_path": str(get_instrument_path("smps")),
         "process_function": "process_smps_data",
         "time_shift": 0,
         "process_pollutants": ["Total Concentration (µg/m³)"],

@@ -8,7 +8,7 @@ Purpose:
         overlay    - AeroTrak2 0.3-0.5 um coincidence overlay with zones
         lag        - per-burn inter-room arrival lag (Bedroom 2 minus Morning Room)
         r_sub      - per-burn Bedroom 2 / Morning Room PM3 ratio, both < 500 ug/m3
-        bracketing - Burn 09 Morning Room raw readings and corrected bracket
+        bracketing - Burn 09 Morning Room readings and DustTrak upper bound
         modulair   - Burn 06 MODULAIR-PM2 QA/QC time series with portal PM1 panel
     The full scripts also rewrite their CSV, HTML, and other PNG outputs; this
     entry point loads only what each figure needs and writes nothing else.
@@ -27,6 +27,9 @@ Created: 2026-10-16
 Update log:
     2026-10-16: Initial version.
     2026-10-16: Added r_sub and bracketing figures.
+    2026-12-27: make_bracketing follows the bracketing.py rework (DustTrak
+        upper bound only; analyze_pair now takes the QA/QC and saturation
+        tables).
 """
 
 import argparse
@@ -93,23 +96,22 @@ def make_r_sub(overwrite):
 
 
 def make_bracketing(overwrite):
-    """Burn 09 Morning Room bracketing figure (bracketing)."""
+    """Burn 09 Morning Room peak-mass figure (DustTrak upper bound and readings)."""
     from src import bracketing as br
-    from src.aerotrak_coincidence import _load_aerotrak_all
 
-    loc = br.EXAMPLE_LOC
-    instrument = "AeroTrak2" if loc == "morning_room" else "AeroTrak1"
+    inp = br.load_inputs()
     example = br.analyze_pair(
         br.EXAMPLE_BURN,
-        loc,
-        br.load_event_times(),
-        br._load_dusttrak(),
-        {loc: _load_aerotrak_all(instrument)},
-        br._load_purpleair(),
-        br._load_reversal_flags(),
-        br._load_qaqc_windows(),
+        br.EXAMPLE_LOC,
+        inp["events"],
+        inp["df_dt"],
+        inp["df_at_by_loc"],
+        inp["df_pa"],
+        inp["reversal"],
+        inp["qaqc"],
+        inp["sat"],
     )
-    return br._fig_burn09_bars(
+    return br._fig_burn09(
         example, br.get_common_file("bracketing_figures"), overwrite=overwrite
     )
 

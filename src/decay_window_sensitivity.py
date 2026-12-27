@@ -45,6 +45,7 @@ Created: 2026-10-28
 Update log:
     2026-10-28: Initial version (response to reviewer comment on decay-rate
         consistency across instruments, v4 manuscript comment 10).
+    2026-12-27: burn numbers without a leading zero.
 """
 
 import argparse
@@ -415,7 +416,7 @@ def plot_curves(df: pd.DataFrame, series: dict, stem: Path, overwrite: bool) -> 
                         xx = np.linspace(r.pub_start_h, r.pub_end_h, 50)
                         ax.semilogy(xx, a * np.exp(-r.k_refit_per_h * (xx - r.pub_start_h)),
                                     color=REF_LINE, lw=0.6)
-            ax.set_ylabel(f"Burn {int(burn.replace('burn', '')):02d}\n" + r"PM (µg·m$^{-3}$)")
+            ax.set_ylabel(f"Burn {int(burn.replace('burn', ''))}\n" + r"PM (µg·m$^{-3}$)")
             ax.axvline(0.0, color=REF_LINE, lw=0.5)
         # Legend from the instrument list, so an instrument absent from the
         # first burn (the DustTrak in Burn 06) still appears.

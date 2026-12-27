@@ -8,6 +8,12 @@ Purpose: Generate SI figure for ea-2026-00137g comparing normalized dN/dlogDp
 Author:  Nathan Lima
 Created: 2026-06-04
 Updates:
+    2026-12-27  The SMPS exports hold per-channel concentration (Units:
+                Concentration (DW)); the parsers now scale by channels per
+                decade (64) so the values are dN/dlogDp as labelled. Normalized
+                spectra, GMD, GSD, and fractional removal are unchanged; the
+                absolute pre/post-PAC panel rises by a factor of 64.
+    2026-12-27: y label in cm⁻³; legend reads before/after air cleaner.
 """
 
 import json
@@ -22,6 +28,7 @@ import pandas as pd
 # Make src/ importable so the pre/post-PAC helpers can reach data_paths and
 # fig_style regardless of the caller's working directory.
 sys.path.insert(0, str(Path(__file__).parent))
+from smps_units import channels_per_decade  # noqa: E402
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Paths
@@ -113,6 +120,8 @@ def parse_tsi_txt(filepath):
         rows.append(vals)
 
     data = pd.DataFrame(rows, index=diameters, columns=scan_nums, dtype=float)
+    # Export holds per-channel concentration (DW); convert to dN/dlogDp.
+    data = data * channels_per_decade(diameters)
 
     # Total concentration from footer (used only for peak-scan selection)
     total_conc_line = next((ln for ln in lines if ln.startswith("Total Concentration")), None)
@@ -120,7 +129,8 @@ def parse_tsi_txt(filepath):
         parts = total_conc_line.strip().split("\t")[1:]
         total_conc = np.array([float(v) if v.strip() else 0.0 for v in parts[:n_scans]])
     else:
-        total_conc = data.sum(axis=0).values
+        # data is dN/dlogDp here; the channel sum needs the per-channel values
+        total_conc = data.sum(axis=0).values / channels_per_decade(diameters)
 
     return np.array(diameters, dtype=float), data, total_conc
 
@@ -153,6 +163,8 @@ def parse_wui_xlsx(filepath):
     bin_cols = [c for c in df.columns if not isinstance(c, str) and float(c) > 0]
     diameters = np.array([float(c) for c in bin_cols])
     data = df[bin_cols].apply(pd.to_numeric, errors="coerce").fillna(0.0)
+    # Export holds per-channel concentration (DW); convert to dN/dlogDp.
+    data = data * channels_per_decade(diameters)
 
     return diameters, data, total_conc
 
@@ -256,6 +268,8 @@ def parse_wui_xlsx_timed(filepath):
     bin_cols = [c for c in df.columns if not isinstance(c, str) and float(c) > 0]
     diameters = np.array([float(c) for c in bin_cols])
     data = df[bin_cols].apply(pd.to_numeric, errors="coerce").fillna(0.0)
+    # Export holds per-channel concentration (DW); convert to dN/dlogDp.
+    data = data * channels_per_decade(diameters)
 
     # The "Date" cell can carry a spurious 00:00:00 time component; take only
     # the date part before combining with the scan Start Time.
@@ -278,7 +292,7 @@ def _burn_event_times(burn_date, burn_log):
     Returns
     -------
     tuple of (Timestamp, Timestamp or None)
-        Garage-closed datetime and CR Box (PAC) on datetime. PAC is None if the
+        Garage-closed datetime and portable air cleaner (PAC) on datetime. PAC is None if the
         burn had no air cleaner (e.g. the baseline burns).
     """
     d = pd.to_datetime(burn_date).date()
@@ -360,7 +374,7 @@ def _average_spectrum(data, times, t0, t1):
 def plot_pre_post_pac_spectra(burn_date="2024-05-31", data_type="numConc"):
     """Averaged pre- and post-PAC dN/dlogDp spectra for a burn (Bedroom 2).
 
-    Pre-PAC window: garage close to PAC (CR Box) activation, characterizing the
+    Pre-PAC window: garage close to portable air cleaner (PAC) activation, characterizing the
     smoke that infiltrated the home. Post-PAC window: the decay-fit interval the
     CADR script used, showing the size-dependent removal by filtration.
 
@@ -392,7 +406,7 @@ def plot_pre_post_pac_spectra(burn_date="2024-05-31", data_type="numConc"):
     burn_log = pd.read_excel(cfg["common_folders"]["burn_log"], sheet_name="Sheet2")
     garage, pac = _burn_event_times(burn_date, burn_log)
     if pac is None:
-        sys.exit(f"Burn {burn_date} has no CR Box; a pre/post-PAC split is undefined.")
+        sys.exit(f"Burn {burn_date} has no air cleaner run; a pre/post-PAC split is undefined.")
 
     suffix = _BURN_SUFFIX[burn_date]
     fpath = smps_dir / f"MH_apollo_bed_{suffix}_{data_type}.xlsx"
@@ -468,20 +482,24 @@ def plot_pre_post_pac_spectra(burn_date="2024-05-31", data_type="numConc"):
 
     # Panel 1: absolute averaged spectra.
     _band_guides(ax_abs)
-    ax_abs.plot(diameters, pre_spec, color=c_pre, linewidth=1.8, label="Pre-PAC")
+    ax_abs.plot(diameters, pre_spec, color=c_pre, linewidth=1.8, label="Before air cleaner")
     ax_abs.plot(
         diameters,
         post_spec,
         color=c_post,
         linewidth=1.8,
         linestyle="--",
-        label="Post-PAC",
+        label="After air cleaner",
     )
     ax_abs.set_xscale("log")
     ax_abs.set_xlim(9, 437)
     ax_abs.set_xlabel("Particle diameter (nm)")
-    ax_abs.set_ylabel(r"d$N$/d$\log D_\mathrm{p}$ (#/cm³)")
-    ax_abs.set_ylim(0, 2600)
+    ax_abs.set_ylabel(r"d$N$/d$\log D_\mathrm{p}$ (cm$^{-3}$)")
+    # Scale to the spectra above 20 nm, with headroom for the GMD box, so the
+    # noisy lowest channels do not set the axis. (The earlier fixed limit of
+    # 2600 was set for per-channel values, before the dN/dlogDp conversion.)
+    _big = diameters >= 20.0
+    ax_abs.set_ylim(0, 1.4 * float(max(np.nanmax(pre_spec[_big]), np.nanmax(post_spec[_big]))))
     ax_abs.set_title("(a) Averaged spectra")
     ax_abs.text(
         0.03,
@@ -497,14 +515,14 @@ def plot_pre_post_pac_spectra(burn_date="2024-05-31", data_type="numConc"):
 
     # Panel 2: peak-normalized overlay (shape change).
     _band_guides(ax_norm)
-    ax_norm.plot(diameters, peak_normalize(pre_spec), color=c_pre, linewidth=1.8, label="Pre-PAC")
+    ax_norm.plot(diameters, peak_normalize(pre_spec), color=c_pre, linewidth=1.8, label="Before air cleaner")
     ax_norm.plot(
         diameters,
         peak_normalize(post_spec),
         color=c_post,
         linewidth=1.8,
         linestyle="--",
-        label="Post-PAC",
+        label="After air cleaner",
     )
     ax_norm.set_xscale("log")
     ax_norm.set_xlim(9, 437)
@@ -528,7 +546,7 @@ def plot_pre_post_pac_spectra(burn_date="2024-05-31", data_type="numConc"):
             import datetime as _dt
 
             out = out.with_name(f"{out.stem}_{_dt.date.today().isoformat()}{out.suffix}")
-        fig.savefig(out, dpi=300, bbox_inches="tight")
+        fig.savefig(out, dpi=600, bbox_inches="tight")
         print(f"  Figure saved: {out}")
     plt.close(fig)
 
@@ -667,8 +685,8 @@ fig.tight_layout()
 
 out_pdf = output_dir / "SI_smps_size_distribution_comparison.pdf"
 out_png = output_dir / "SI_smps_size_distribution_comparison.png"
-fig.savefig(out_pdf, dpi=300, bbox_inches="tight")
-fig.savefig(out_png, dpi=300, bbox_inches="tight")
+fig.savefig(out_pdf, dpi=600, bbox_inches="tight")
+fig.savefig(out_png, dpi=600, bbox_inches="tight")
 print(f"\nFigure saved: {out_pdf}")
 print(f"PNG preview:  {out_png}")
 

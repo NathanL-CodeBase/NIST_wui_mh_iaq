@@ -9,6 +9,7 @@ instrument artifacts are documented rather than corrected in the data.
 Author: Nathan Lima
 Created: 2026-08-06
 Updated 2026-08-25: SI unit fixes (superscript units, ranges, MODULAIR-PM bins).
+Updated: 2026-12-27 (PurpleAir model named Classic PA-II (not an SD-card model)).
 """
 
 import sys
@@ -196,7 +197,7 @@ Per-instrument uncertainty follows each manufacturer's stated specification for
 accuracy, precision, size-bin resolution, and flow. Those specifications are
 documented by the vendor, not reproduced here; see `pdf_links.md` for the
 current public datasheet and manual for each instrument (SMPS 3938,
-DustTrak DRX 8533, AeroTrak 9306-V2, MODULAIR-PM, PurpleAir PA-II-SD). The
+DustTrak DRX 8533, AeroTrak 9306-V2, MODULAIR-PM, PurpleAir Classic PA-II). The
 manufacturer values apply to the aerosol type and concentration range each
 instrument was designed for. Wood-crib smoke at the burn peak falls outside that
 range for the optical counters, so the coincidence rollover above roughly

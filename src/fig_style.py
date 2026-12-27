@@ -153,7 +153,7 @@ def apply_est_style() -> None:
         "figure.titleweight": "bold",
         # Layout / save defaults.
         "figure.constrained_layout.use": True,
-        "savefig.dpi": 300,
+        "savefig.dpi": 600,
         "savefig.bbox": "tight",
         "figure.dpi": 110,
         # Cleaner axes.
@@ -165,13 +165,13 @@ def apply_est_style() -> None:
 
 def save_fig(fig, path) -> None:
     """
-    Save a figure at the ES&T Air defaults (300 dpi, tight bbox) and close it.
+    Save a figure at 600 dpi with a tight bbox and close it.
 
     Creates parent directories if needed and prints a one-line run-log entry.
     """
     path = _as_path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(str(path), dpi=300, bbox_inches="tight")
+    fig.savefig(str(path), dpi=600, bbox_inches="tight")
     plt.close(fig)
     print(f"    [fig] {path.name}")
 

@@ -51,6 +51,7 @@ Update log:
         peak-window shading and with garage-closure and PAC-on lines. The
         peak-window/QA/QC duration bar chart is replaced by a per-record
         saturation and QA/QC table. Added --overwrite.
+    2026-12-27: axis labels in cm⁻³; 'PAC on' relabelled 'Air cleaner on'; burn numbers without a leading zero.
 """
 
 import argparse
@@ -952,7 +953,7 @@ def _event_spans(p, rec: dict) -> None:
     events = [
         (rec["_ignition"], "#444444", "solid", "Ignition"),
         (rec["_garage"], "#444444", "dashed", "Garage closed"),
-        (rec["_pac_on"], "#444444", "dotted", "PAC on"),
+        (rec["_pac_on"], "#444444", "dotted", "Air cleaner on"),
         (rec.get("t_peak_start"), "#1f77b4", "solid", "Peak start"),
         (rec.get("t_peak_end"), "#1f77b4", "dashed", "Peak end"),
     ]
@@ -1057,7 +1058,7 @@ def _bokeh_pair(rec: dict, t_pad_min: float = 30.0) -> None:
             sub["timestamp"], pd.to_numeric(sub[b], errors="coerce"), color=color, line_width=1.4
         )
         items_bot.append(LegendItem(label=b, renderers=[r]))
-    p_bot.yaxis.axis_label = "OPC-N3 (#/cm³)"
+    p_bot.yaxis.axis_label = "OPC-N3 (cm⁻³)"
     p_bot.xaxis.axis_label = "Local time (EDT)"
     _event_spans(p_bot, rec)
     p_bot.add_layout(
@@ -1168,7 +1169,7 @@ def _mpl_bin_response_grid(results: list[dict]) -> None:
 
     # Shared axis labels and one legend.
     fig.supxlabel("OPC-N3 bin lower edge (µm)", fontsize=_FS)
-    fig.supylabel("OPC-N3 number concentration (#/cm³)", fontsize=_FS)
+    fig.supylabel("OPC-N3 number concentration (cm⁻³)", fontsize=_FS)
 
     from matplotlib.lines import Line2D
 
@@ -1369,7 +1370,7 @@ def _mpl_qaqc_timeseries_fig2(results: list[dict], out_dir=None, overwrite: bool
             )
 
         # Burn-log events on every panel, including the strip.
-        for t_ev, ls, label in ((garage, GARAGE_LS, "Garage closed"), (pac_on, PAC_LS, "PAC on")):
+        for t_ev, ls, label in ((garage, GARAGE_LS, "Garage closed"), (pac_on, PAC_LS, "Air cleaner on")):
             if pd.isna(t_ev) or not (t_lo <= t_ev <= t_hi):
                 continue
             for ax in axes:
@@ -1519,7 +1520,7 @@ def _mpl_opc_timeseries_main(results: list[dict], out_dir=None, overwrite: bool 
                 if i == 0:
                     ax.set_title(UNIT_CONFIG[unit]["location_label"], fontweight="bold")
                 if j == 0:
-                    ax.set_ylabel(f"Burn {int(burn.replace('burn', '')):02d}")
+                    ax.set_ylabel(f"Burn {int(burn.replace('burn', ''))}")
                 if rec is None or not rec.get("data_present") or pd.isna(rec.get("_ignition")):
                     ax.text(0.5, 0.5, "no 5 s data", transform=ax.transAxes,
                             ha="center", va="center", color=NEUTRAL)
@@ -1556,7 +1557,7 @@ def _mpl_opc_timeseries_main(results: list[dict], out_dir=None, overwrite: bool 
             Line2D([0], [0], color=NEUTRAL, lw=0.8, ls="--", label="bin 1 (0.46 µm to 0.66 µm)"),
             Line2D([0], [0], color=REF_LINE, lw=0.8, ls=":", label="bin 0 pre-fire background"),
             Line2D([0], [0], color=REF_LINE, lw=0.6, ls=GARAGE_LS, label="Garage closed"),
-            Line2D([0], [0], color=REF_LINE, lw=0.6, ls=PAC_LS, label="PAC on"),
+            Line2D([0], [0], color=REF_LINE, lw=0.6, ls=PAC_LS, label="Air cleaner on"),
         ]
         # journal.mplstyle turns on constrained layout, so an "outside" legend
         # gets its own band above the column titles at the fixed figure size.
@@ -1620,7 +1621,7 @@ def _write_saturation_qaqc_table(results: list[dict], out_dir=None, overwrite: b
         n_sat = r.get("n_sat_samples", 0) if r.get("saturated") else 0
         n_sat = 0 if n_sat is None or not np.isfinite(n_sat) else n_sat
         rows.append({
-            "Burn": f"{int(r['burn'].replace('burn', '')):02d}",
+            "Burn": f"{int(r['burn'].replace('burn', ''))}",
             "Unit": r["unit"],
             "Location": UNIT_CONFIG[r["unit"]]["location_label"],
             "Bedroom sealed": "Yes" if r.get("bedroom_sealed") else "No",

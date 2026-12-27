@@ -215,7 +215,7 @@ def create_base_figure(x_labels, chart_title=""):
     p.ygrid.grid_line_color = "lightgray"
     p.ygrid.grid_line_alpha = 0.6
     p.y_range = Range1d(0, 600)
-    p.yaxis.axis_label = "CADR per CR box (m³/h)"
+    p.yaxis.axis_label = "CADR per air cleaner (m³/h)"
     p.yaxis.formatter = NumeralTickFormatter(format="0")
     p.xaxis.major_label_orientation = "horizontal"
 

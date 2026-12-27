@@ -8,6 +8,7 @@ consumed by the exporters, the manifest, and the README generator.
 
 Author: Nathan Lima
 Created: 2026-08-06
+Updated: 2026-12-27 (PurpleAir model named Classic PA-II (not an SD-card model)).
 """
 
 # Location labels used verbatim in the released files and README.
@@ -138,7 +139,7 @@ RELEASE_PRODUCTS = [
         "id": "purpleair_morning_room",
         "kind": "purpleair",
         "instrument": "PurpleAir PA-II",
-        "model": "PurpleAir PA-II-SD",
+        "model": "PurpleAir Classic PA-II",
         "serial_number": "not recorded",
         "config_key": "purpleair",
         "location": MORNING_ROOM,

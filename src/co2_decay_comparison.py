@@ -353,7 +353,7 @@ fig.tight_layout()
 
 out_pdf = output_dir / "co2_decay_comparison.pdf"
 out_png = output_dir / "co2_decay_comparison.png"
-fig.savefig(out_pdf, dpi=300, bbox_inches="tight")
-fig.savefig(out_png, dpi=300, bbox_inches="tight")
+fig.savefig(out_pdf, dpi=600, bbox_inches="tight")
+fig.savefig(out_png, dpi=600, bbox_inches="tight")
 print(f"\nFigure saved: {out_pdf}")
 print(f"PNG preview:  {out_png}")

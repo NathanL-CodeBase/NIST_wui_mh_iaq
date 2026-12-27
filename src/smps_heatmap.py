@@ -11,7 +11,7 @@ Key Features:
     - Number concentration (#/cm³) and mass concentration (µg/m³) heatmaps
     - Size range: ~10 nm to 500 nm (mobility diameter)
     - Log-scale color mapping for wide dynamic range
-    - Event timeline annotations (ignition, door closure, CR Box activation)
+    - Event timeline annotations (ignition, door closure, portable air cleaner activation)
 
 Visualization Components:
     - 2D heatmap: particle size (y-axis) vs time (x-axis)
@@ -60,6 +60,11 @@ Configuration:
 
 Author: Nathan Lima
 Date: 2024-2025
+Updated: 2026-12-27 (values scaled by channels per decade so the color bar is
+    dN/dlogDp or dM/dlogDp as labelled; the AIM export holds per-channel
+    concentration. The fixed number-concentration color window is shifted by
+    log10(64) so the picture is unchanged.)
+Updated: 2026-12-27 (data paths resolved through data_config.json instead of ./burn_data; color-bar label in cm⁻³; PAC shading labels renamed for the air cleaner).
 """
 
 # %%
@@ -88,6 +93,7 @@ sys.path.insert(0, str(repo_root))
 sys.path.insert(0, str(script_dir))
 
 from src.data_paths import get_data_root, get_instrument_path, get_common_file
+from src.smps_units import channels_per_decade
 
 
 # Set output to display plots in the notebook only when running under one.
@@ -407,6 +413,11 @@ def prepare_data(file_path, date_str):
                     except (ValueError, TypeError):
                         data_array[i, j] = np.nan
 
+            # The AIM export holds per-channel concentration (Units:
+            # Concentration (DW)), so scale by channels per decade to get the
+            # dN/dlogDp or dM/dlogDp named on the color bar.
+            data_array = data_array * channels_per_decade(size_bins)
+
             # Check if we have any valid data
             non_nan_count = np.count_nonzero(~np.isnan(data_array))
             print(
@@ -454,7 +465,7 @@ def prepare_data(file_path, date_str):
 def get_burn_events(burn_date):
     """Return event times (in hours of the day) for a burn from the burn log.
 
-    Reads ignition, garage-closed, and CR Box (PAC) activation times from the
+    Reads ignition, garage-closed, and portable air cleaner (PAC) activation times from the
     burn log for the given date. Does not invent times: any event missing in
     the log is returned as ``None``.
 
@@ -550,7 +561,7 @@ def _report_burn_quality(burn_date, description, data_type, time_hours, events):
           f"ignition={events.get('ignition')}, garage_closed={gc}, cr_box_on={pac}")
 
     if pac is None:
-        print(f"  NOTE: no CR Box (PAC) time recorded for {burn_date}; "
+        print(f"  NOTE: no air cleaner (PAC) time recorded for {burn_date}; "
               "before/after shading limited to available events.")
         return
 
@@ -609,7 +620,7 @@ def save_est_png(data_for_plot, time_hours, size_bins, description, data_type,
     else:
         x_lo, x_hi = time_start, time_end
 
-    label = ("Log$_{10}$(d$N$/dlog$D_p$) (#/cm³)" if data_type == "numConc"
+    label = ("Log$_{10}$(d$N$/dlog$D_p$) (cm$^{-3}$)" if data_type == "numConc"
              else "Log$_{10}$(d$M$/dlog$D_p$) (µg/m³)")
     title = (f"SMPS number size distribution, {description}"
              if data_type == "numConc"
@@ -631,10 +642,13 @@ def save_est_png(data_for_plot, time_hours, size_bins, description, data_type,
 
     # Clip the color range so the empty low tail stops flattening the palette
     # while keeping the loaded event range legible. Number concentration uses a
-    # fixed log10 window of -2 to 3.5; mass keeps the data-driven range.
+    # fixed log10 window of -2 to 3.5 in per-channel units, shifted by
+    # log10(channels per decade) now that values are dN/dlogDp; mass keeps the
+    # data-driven range.
     if data_type == "numConc":
-        vmin = -2.0
-        vmax = 3.5
+        _shift = float(np.log10(channels_per_decade(sb)))
+        vmin = -2.0 + _shift
+        vmax = 3.5 + _shift
     else:
         vmin = float(np.nanmin(data)) if np.any(np.isfinite(data)) else 0.0
         vmax = float(np.nanmax(data)) if np.any(np.isfinite(data)) else vmin + 1.0
@@ -663,7 +677,7 @@ def save_est_png(data_for_plot, time_hours, size_bins, description, data_type,
         y_lab = min_size * 1.15  # label height near the panel floor (log axis)
         if gc is not None and pac is not None and pac > gc:
             ax.axvspan(gc, pac, color="#999999", alpha=0.35, zorder=1)
-            ax.text((gc + pac) / 2.0, y_lab, "Pre-PAC", ha="center", va="bottom",
+            ax.text((gc + pac) / 2.0, y_lab, "Before air cleaner", ha="center", va="bottom",
                     rotation=90, fontsize=8, fontweight="bold", color="black",
                     zorder=6,
                     bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none",
@@ -672,7 +686,7 @@ def save_est_png(data_for_plot, time_hours, size_bins, description, data_type,
             d0, d1w = decay_window
             if d0 is not None and d1w is not None and d1w > d0:
                 ax.axvspan(d0, d1w, color=OKABE_ITO["blue"], alpha=0.28, zorder=1)
-                ax.text((d0 + d1w) / 2.0, y_lab, "Post-PAC decay",
+                ax.text((d0 + d1w) / 2.0, y_lab, "Decay after air cleaner",
                         ha="center", va="bottom", rotation=90, fontsize=8,
                         fontweight="bold", color="black", zorder=6,
                         bbox=dict(boxstyle="round,pad=0.15", fc="white",
@@ -694,7 +708,7 @@ def save_est_png(data_for_plot, time_hours, size_bins, description, data_type,
         for key, style, elabel in [
             ("ignition", ":", "Ignition"),
             ("garage_closed", "-", "Garage closed"),
-            ("cr_box_on", "--", "CR Box on"),
+            ("cr_box_on", "--", "Air cleaner on"),
         ]:
             hh = events.get(key)
             if hh is not None and th[0] <= hh <= th[-1]:
@@ -708,7 +722,7 @@ def save_est_png(data_for_plot, time_hours, size_bins, description, data_type,
     out = output_dir / f"SMPS_{description}_{data_type}_heatmap.png"
     if out.exists():
         out = out.with_name(f"{out.stem}_{_dt.date.today().isoformat()}{out.suffix}")
-    fig.savefig(out, dpi=300, bbox_inches="tight")
+    fig.savefig(out, dpi=600, bbox_inches="tight")
     plt.close(fig)
     print(f"  ES&T PNG saved: {out}")
 
@@ -776,7 +790,7 @@ def create_heatmap(
     # Set title and legend label based on data type
     if data_type == "numConc":
         title = f"SMPS Particle Number Concentration for {description}"
-        legend_label = "Log₁₀(dN/dlogDp) (#/cm³)"
+        legend_label = "Log₁₀(dN/dlogDp) (cm⁻³)"
     else:  # MassConc
         title = f"SMPS Particle Mass Concentration for {description}"
         legend_label = "Log₁₀(dM/dlogDp) (µg/m³)"
@@ -884,12 +898,12 @@ def create_heatmap(
                 legend_label="Geometric mean diameter",
             )
 
-    # Vertical event lines (ignition, garage closed, PAC/CR Box on).
+    # Vertical event lines (ignition, garage closed, air cleaner on).
     if events is not None:
         event_styles = [
             ("ignition", "#E69F00", "dotted", "Ignition"),
             ("garage_closed", "black", "solid", "Garage closed"),
-            ("cr_box_on", "#D55E00", "dashed", "CR Box on"),
+            ("cr_box_on", "#D55E00", "dashed", "Air cleaner on"),
         ]
         for key, color, dash, label in event_styles:
             h = events.get(key)
@@ -957,7 +971,7 @@ def process_single_burn(burn_date, data_type="numConc", time_start=0, time_end=2
     print(f"\n{'='*80}\nProcessing {description} from {burn_date}...")
 
     # Construct file path
-    file_path = f"./burn_data/smps/MH_apollo_bed_{file_suffix}_{data_type}.xlsx"
+    file_path = str(get_instrument_path("smps") / f"MH_apollo_bed_{file_suffix}_{data_type}.xlsx")
 
     if not os.path.exists(file_path):
         print(f"Error: File not found: {file_path}")
@@ -1083,7 +1097,7 @@ def process_all_burns(data_type="numConc", time_start=0, time_end=24):
         print(f"\n{'='*80}\nProcessing {description} from {burn_date}...")
 
         # Construct file path
-        file_path = f"./burn_data/smps/MH_apollo_bed_{file_suffix}_{data_type}.xlsx"
+        file_path = str(get_instrument_path("smps") / f"MH_apollo_bed_{file_suffix}_{data_type}.xlsx")
 
         if not os.path.exists(file_path):
             print(f"Error: File not found: {file_path}")

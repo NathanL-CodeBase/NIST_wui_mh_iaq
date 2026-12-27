@@ -239,8 +239,8 @@ for burn in burns_to_plot:
         normalized_mean_cadr.append(None)
         normalized_mean_uncertainty.append(None)
     
-    print(f"{burn}: Surface Area = {total_surface_area:.2f} m² ({total_surface_area/crboxes:.2f} m²/CRBox), "
-          f"CADR = {mean_val:.2f} ± {uncertainty_val:.2f} ({mean_val/crboxes:.2f} ± {uncertainty_val/crboxes:.2f} per CRBox)")
+    print(f"{burn}: Surface Area = {total_surface_area:.2f} m² ({total_surface_area/crboxes:.2f} m² per air cleaner), "
+          f"CADR = {mean_val:.2f} ± {uncertainty_val:.2f} ({mean_val/crboxes:.2f} ± {uncertainty_val/crboxes:.2f} per air cleaner)")
     
     # Get SMPS data if available
     if 'SMPS' in data_by_instrument and burn in data_by_instrument['SMPS']:
@@ -570,7 +570,7 @@ def create_cadr_plot(surface_areas, mean_cadr_vals, mean_uncertainty_vals,
         # For normalized plots (per CRBox)
         p.x_range = Range1d(0, 20)  # Surface area per CRBox is smaller
         p.y_range = Range1d(0, 1500)  # CADR per CRBox is smaller
-        p.xaxis.axis_label = "Surface Area per CRBox (m²)"
+        p.xaxis.axis_label = "Filter surface area per air cleaner (m²)"
     else:
         # For absolute plots
         p.x_range = Range1d(0, 35)
@@ -605,7 +605,7 @@ plot2 = create_cadr_plot(
     normalized_surface_areas, normalized_mean_cadr, normalized_mean_uncertainty,
     normalized_smps_cadr, normalized_smps_uncertainty, filter_conditions,
     title="Normalized Total Surface Area vs. CADR",
-    y_axis_label="CADR per CRBox",
+    y_axis_label="CADR per air cleaner (m³/h)",
     include_used=False,  # Comment out used data as requested
     normalized=True
 )
@@ -654,8 +654,8 @@ plot1_with_used = create_cadr_plot(
 plot2_with_used = create_cadr_plot(
     normalized_surface_areas, normalized_mean_cadr, normalized_mean_uncertainty,
     normalized_smps_cadr, normalized_smps_uncertainty, filter_conditions,
-    title="Surface Area per CRBox vs. CADR per CRBox (Including Used Filters)",
-    y_axis_label="CADR per CRBox",
+    title="Filter surface area per air cleaner vs. CADR per air cleaner (including used filters)",
+    y_axis_label="CADR per air cleaner (m³/h)",
     include_used=True,
     normalized=True
 )

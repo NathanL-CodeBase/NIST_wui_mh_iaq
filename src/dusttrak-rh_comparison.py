@@ -57,6 +57,7 @@ Configuration:
 
 Author: Nathan Lima
 Date: 2024-2025
+Updated: 2026-12-27 (data paths resolved through data_config.json instead of ./burn_data).
 """
 
 # %%
@@ -157,7 +158,7 @@ def process_dusttrak_data():
     print("Loading DustTrak data...")
 
     # Load the DustTrak data from all_data.xlsx
-    dusttrak_data = pd.read_excel("./burn_data/dusttrak/all_data.xlsx")
+    dusttrak_data = pd.read_excel(get_instrument_path("dusttrak") / "all_data.xlsx")
 
     # Strip whitespace from column names
     dusttrak_data.columns = dusttrak_data.columns.str.strip()
@@ -228,9 +229,9 @@ def process_vaisala_data():
     print("Loading Vaisala data...")
 
     vaisala_files = [
-        "./burn_data/vaisalaht/20240421-MH_Task_Logger_Data.xlsx",
-        "./burn_data/vaisalaht/20240429-MH_Data_Processed.xlsx",
-        "./burn_data/vaisalaht/20240531-MH_Data_Processed.xlsx",
+        str(get_instrument_path("vaisala_th") / "20240421-MH_Task_Logger_Data.xlsx"),
+        str(get_instrument_path("vaisala_th") / "20240429-MH_Data_Processed.xlsx"),
+        str(get_instrument_path("vaisala_th") / "20240531-MH_Data_Processed.xlsx"),
     ]
 
     combined_data = pd.DataFrame()

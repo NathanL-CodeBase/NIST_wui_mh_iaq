@@ -29,6 +29,14 @@ Updated: 2026-07-07 (corrected coincidence-limit unit conversion; see CONSTANTS)
 Updated: 2026-10-16 (overlay moved to the shared journal style: one "Burn 2-10"
     legend entry, rise/collapse/partial-recovery zones from the median reversal
     interval, ISO-dated PDF and 600 dpi PNG output)
+Updated: 2026-12-27 (coincidence loss and the Poisson maximum now use the TOTAL
+    count of all channels, because the TSI limit is one instrument-wide value
+    for every particle in the beam; the undocumented +/- one-third sensing-volume
+    band is replaced by the two readings of the spec (210 cm-3 as the true or as
+    the reported concentration); new columns for the total count. The
+    data-based sensing volume, fitted against the SMPS, is computed in
+    src/aerotrak_smps_coincidence_fit.py.)
+Updated: 2026-12-27 (figure labels in cm⁻³).
 """
 
 import sys
@@ -76,7 +84,7 @@ from src.project_style import (  # noqa: E402
 # CONSTANTS
 # ==============================================================================
 
-# Optical sensing volume from Poisson model  L = 1 - exp(-n*V)
+# Optical sensing volume from the Poisson model  L = 1 - exp(-n*V)
 # TSI AeroTrak 9306-V2 Concentration Limits spec (2024 spec sheet, rev N):
 # 10 % coincidence loss at 5,950,000 particles/ft^3, stated equivalently as
 # 2.1 x 10^8 particles/m^3. The spec is stated per unit volume; 1 ft^3 =
@@ -84,25 +92,36 @@ from src.project_style import (  # noqa: E402
 # this code divided by 28.3, the number of liters per ft^3, and overstated the
 # limit by a factor of 1000.) The older operation-manual statement, 5 % loss at
 # 3,000,000 particles/ft^3 (~106 particles/cm3), implies nearly the same sensing
-# volume (within ~3 %), so the inferred V is robust to the spec variant.
+# volume (within ~3 %).
+#
+# The spec gives one limit for the instrument, not one per channel: coincidence
+# depends on every particle in the beam. n in the model is therefore the TOTAL
+# count concentration (all channels, the Ch1 cumulative count), not the
+# 0.3-0.5 um channel alone.
 FT3_TO_CM3 = 28_316.846592  # cm3 per cubic foot
 
 COINCIDENCE_LOSS_SPEC = 0.10  # manufacturer Concentration Limits coincidence loss
 COINCIDENCE_THRESHOLD_CM3 = 5.95e6 / FT3_TO_CM3  # ~210.1 particles/cm3
 
-V_CENTRAL = float(-np.log(1.0 - COINCIDENCE_LOSS_SPEC) / COINCIDENCE_THRESHOLD_CM3)  # ~5.0e-4 cm3
-# Same +/- one-third band previously applied to the sensing-volume estimate,
-# now spanning the two published spec variants comfortably.
-V_LOW = V_CENTRAL * (2.0 / 3.0)
-V_HIGH = V_CENTRAL * (4.0 / 3.0)
+# The spec sheet does not say whether 210 cm-3 is the true (reference) or the
+# reported concentration at 10 % loss, so both readings are carried.
+# Reading A, central: 210 cm-3 is the true concentration.
+V_CENTRAL = float(-np.log(1.0 - COINCIDENCE_LOSS_SPEC) / COINCIDENCE_THRESHOLD_CM3)  # ~5.01e-4 cm3
+# Reading B: 210 cm-3 is the reported concentration (true = 210 / 0.9).
+V_SPEC_REPORTED = float(
+    -np.log(1.0 - COINCIDENCE_LOSS_SPEC) / (COINCIDENCE_THRESHOLD_CM3 / (1.0 - COINCIDENCE_LOSS_SPEC))
+)  # ~4.51e-4 cm3
 
-# Rollover ceiling of the Poisson model: the measured count n*exp(-n*V) can
-# never exceed exp(-1)/V regardless of the true concentration, and it declines
-# with increasing true concentration beyond n = 1/V. Peak counts pinned near
-# this ceiling across burns are the signature of a counter past its limit.
-N_MEAS_CEILING_CM3 = float(np.exp(-1.0) / V_CENTRAL)  # ~760 particles/cm3
-N_MEAS_CEILING_LOW = float(np.exp(-1.0) / V_HIGH)
-N_MEAS_CEILING_HIGH = float(np.exp(-1.0) / V_LOW)
+# Poisson maximum reportable count: the measured count n*exp(-n*V) can never
+# exceed exp(-1)/V, and it declines with increasing true concentration beyond
+# n = 1/V. In this campaign the observed TOTAL counts exceeded both spec-based
+# values (see the per-burn CSV and src/aerotrak_smps_coincidence_fit.py), so the
+# spec sensing volume overstates coincidence for these units.
+N_MEAS_CEILING_CM3 = float(np.exp(-1.0) / V_CENTRAL)  # ~734 particles/cm3
+N_MEAS_CEILING_SPEC_REPORTED = float(np.exp(-1.0) / V_SPEC_REPORTED)  # ~815 particles/cm3
+
+# Total count concentration column added by the loader (all channels, >= 0.3 um)
+TOTAL_COL = "N_total ≥0.3µm (#/cm³)"
 
 # Reversal detection parameters
 REVERSAL_FRAC = 0.5  # n_min < REVERSAL_FRAC * n_peak -> reversal present
@@ -194,11 +213,13 @@ _CSV_COLS = [
     "reversal_end",
     "reversal_duration_minutes",
     "reversal_onset_pre_pm3peak_minutes",
+    "n_total_peak_cm3",
+    "n_total_at_ch1_trough_cm3",
     "L_central",
-    "L_low",
-    "L_high",
+    "L_spec_reported_reading",
     "factor_vs_threshold",
-    "n_peak_frac_of_ceiling",
+    "n_total_frac_of_spec_ceiling",
+    "V_max_from_total_peak_cm3",
     "peak_total_PM3_mass_ug_m3",
     "counts_conserved",
     "SMPS_ratio_during_vs_after",
@@ -375,6 +396,11 @@ def _load_aerotrak_all(instrument: str) -> pd.DataFrame:
         diff_mass_col = f"PM{lo_um}-{hi_um} Diff (µg/m³)"
         df[diff_mass_col] = (df[diff_col] / vol_m3) * mass_ug
         pm_diff_cols.append(diff_mass_col)
+
+    # Total count concentration of all channels (>= 0.3 um), the n of the
+    # coincidence model
+    if "Ch1 Cumul (#)" in df.columns:
+        df[TOTAL_COL] = df["Ch1 Cumul (#)"] / vol_cm3
 
     # Cumulative PM mass (matches peak_concentration_script.py convention)
     cum_labels = [
@@ -765,29 +791,28 @@ def _analyze_bin(
     return result
 
 
-def _coincidence_loss(n_cm3: float) -> tuple[float, float, float]:
+def _coincidence_loss(n_cm3: float) -> tuple[float, float]:
     """
-    Estimate coincidence loss fraction L = 1 - exp(-n * V) for the three
-    sensing-volume estimates.
+    Estimate coincidence loss fraction L = 1 - exp(-n * V) under the two
+    readings of the manufacturer specification.
 
     Evaluated at the measured count concentration, which understates the true
     concentration once losses are appreciable, so each L is a lower bound on
-    the actual loss.
+    the loss predicted by that sensing volume.
 
     Parameters
     ----------
     n_cm3 : float
-        Peak measured number concentration of the 0.3-0.5 um bin (#/cm3).
+        Peak measured TOTAL count concentration, all channels (#/cm3).
 
     Returns
     -------
     tuple of float
-        (L_central, L_low, L_high)
+        (L with V_CENTRAL, L with V_SPEC_REPORTED)
     """
     return (
         float(1 - np.exp(-n_cm3 * V_CENTRAL)),
-        float(1 - np.exp(-n_cm3 * V_LOW)),
-        float(1 - np.exp(-n_cm3 * V_HIGH)),
+        float(1 - np.exp(-n_cm3 * V_SPEC_REPORTED)),
     )
 
 
@@ -975,17 +1000,35 @@ def analyze_burn_instrument(
     t_min_ch1 = r1["t_min"]
     ch1_col = r1["col"]
 
-    # Coincidence loss estimates, threshold ratio, and rollover-ceiling ratio.
-    # L is evaluated at the MEASURED count, which understates the true
-    # concentration when losses are appreciable, so L is a lower bound.
-    if not np.isnan(n_peak):
-        L_c, L_lo, L_hi = _coincidence_loss(n_peak)
-        factor_vs_threshold = n_peak / COINCIDENCE_THRESHOLD_CM3  # type: ignore[operator]
-        n_peak_frac_of_ceiling = n_peak / N_MEAS_CEILING_CM3  # type: ignore[operator]
+    # Coincidence loss, threshold ratio, and Poisson-maximum ratio, all on the
+    # TOTAL count (the spec limit applies to every particle in the beam). L is
+    # evaluated at the MEASURED count, which understates the true concentration
+    # when losses are appreciable, so L is a lower bound for each V.
+    n_total_peak = np.nan
+    n_total_trough = np.nan
+    if TOTAL_COL in df_day.columns:
+        tot_win = df_day.loc[
+            (df_day["Date and Time"] >= ignition) & (df_day["Date and Time"] <= window_end),
+            TOTAL_COL,
+        ].dropna()
+        if not tot_win.empty:
+            n_total_peak = float(tot_win.max())
+        if pd.notna(t_min_ch1):
+            dt_tr = (df_day["Date and Time"] - t_min_ch1).abs()
+            i_tr = dt_tr.idxmin()
+            if dt_tr[i_tr] <= pd.Timedelta("3min"):
+                n_total_trough = float(df_day.loc[i_tr, TOTAL_COL])
+    if not np.isnan(n_total_peak):
+        L_c, L_rep = _coincidence_loss(n_total_peak)
+        factor_vs_threshold = n_total_peak / COINCIDENCE_THRESHOLD_CM3
+        n_total_frac_of_ceiling = n_total_peak / N_MEAS_CEILING_CM3
+        # The observed maximum cannot exceed exp(-1)/V, so V <= exp(-1)/max.
+        v_max_from_peak = float(np.exp(-1.0) / n_total_peak)
     else:
-        L_c = L_lo = L_hi = np.nan
+        L_c = L_rep = np.nan
         factor_vs_threshold = np.nan
-        n_peak_frac_of_ceiling = np.nan
+        n_total_frac_of_ceiling = np.nan
+        v_max_from_peak = np.nan
 
     # Counts conservation
     conserved = _counts_conserved(df_day, t_peak, t_min_ch1)
@@ -1031,11 +1074,13 @@ def analyze_burn_instrument(
         "reversal_end": r1["reversal_end"],
         "reversal_duration_minutes": r1["reversal_duration_minutes"],
         "reversal_onset_pre_pm3peak_minutes": reversal_onset_pre_pm3peak_minutes,
+        "n_total_peak_cm3": n_total_peak,
+        "n_total_at_ch1_trough_cm3": n_total_trough,
         "L_central": L_c,
-        "L_low": L_lo,
-        "L_high": L_hi,
+        "L_spec_reported_reading": L_rep,
         "factor_vs_threshold": factor_vs_threshold,
-        "n_peak_frac_of_ceiling": n_peak_frac_of_ceiling,
+        "n_total_frac_of_spec_ceiling": n_total_frac_of_ceiling,
+        "V_max_from_total_peak_cm3": v_max_from_peak,
         "peak_total_PM3_mass_ug_m3": peak_pm3_mass,
         "counts_conserved": conserved,
         "SMPS_ratio_during_vs_after": smps_ratio,
@@ -1097,7 +1142,7 @@ def _bokeh_individual(result: dict) -> None:
             x_axis_type="datetime",
             height=280,
             width=950,
-            title=(f"{burn_id}  |  {unit_label}  |  {lo}–{hi} µm count concentration (#/cm³)"),
+            title=(f"{burn_id}  |  {unit_label}  |  {lo}–{hi} µm count concentration (cm⁻³)"),
             toolbar_location="right",
         )
         p.line(
@@ -1146,7 +1191,7 @@ def _bokeh_individual(result: dict) -> None:
                 p.add_layout(
                     LinearAxis(
                         y_range_name="smps",
-                        axis_label="SMPS 300–437 nm (#/cm³)",
+                        axis_label="SMPS 300–437 nm (cm⁻³)",
                         axis_label_text_color=COLOR["smps"],
                         major_label_text_color=COLOR["smps"],
                     ),
@@ -1162,13 +1207,13 @@ def _bokeh_individual(result: dict) -> None:
                     y_range_name="smps",
                 )
 
-        # Ch1 panel only: TSI 10 % coincidence-loss limit and the Poisson
-        # rollover ceiling (the maximum count the instrument can report; the
-        # observed peaks pin near this line, the overload signature).
+        # Ch1 panel only: TSI 10 % coincidence-loss limit and the spec-based
+        # Poisson maximum. Both apply to the total count, not to Ch1 alone; they
+        # are drawn here for scale.
         if ch == "Ch1":
             for y_ref, dash_ref, text_ref in [
                 (COINCIDENCE_THRESHOLD_CM3, "dotted", "TSI 10% coincidence-loss limit"),
-                (N_MEAS_CEILING_CM3, "dashed", "Poisson rollover ceiling"),
+                (N_MEAS_CEILING_CM3, "dashed", "Poisson maximum, spec V (applies to the total count)"),
             ]:
                 p.add_layout(
                     Span(
@@ -1210,7 +1255,7 @@ def _bokeh_individual(result: dict) -> None:
                 p.add_layout(span)
 
         p.xaxis.axis_label = "Time"
-        p.yaxis.axis_label = "#/cm³"
+        p.yaxis.axis_label = "Count concentration (cm⁻³)"
         p.legend.click_policy = "hide"
         p.legend.location = "top_right"
         panels.append(p)
@@ -1317,7 +1362,7 @@ def _mpl_small_multiples(
 
     # Shared axis labels (one per figure) instead of per-panel labels.
     fig.supxlabel("min from ignition", fontsize=_FS)
-    fig.supylabel("0.3-0.5 µm count (#/cm³)", fontsize=_FS)
+    fig.supylabel("0.3-0.5 µm count (cm⁻³)", fontsize=_FS)
 
     # Single figure-level legend with a fixed handle set, independent of which
     # series happen to appear in any given panel (e.g. burn2 has no Bedroom 2).
@@ -1553,8 +1598,9 @@ def _mpl_overlay(all_results: list[dict], out_dir=None, overwrite: bool = False)
 def _mpl_loss_vs_peakmass(all_results: list[dict]) -> None:
     """
     Figure S2 (SI). Scatter: x = peak total PM3 mass (ug/m3), y = L_central
-    (Poisson coincidence-loss fraction at the measured peak count), with
-    vertical L_low-to-L_high error bars. Marker shape by location (Bedroom 2
+    (Poisson coincidence-loss fraction at the measured peak TOTAL count, spec
+    V with 210 cm-3 read as the true concentration), with a bar down to the
+    value for 210 cm-3 read as the reported concentration. Marker shape by location (Bedroom 2
     circles, Morning Room squares). Horizontal reference at the manufacturer
     coincidence-loss limit (COINCIDENCE_LOSS_SPEC, currently 10 %).
 
@@ -1582,8 +1628,8 @@ def _mpl_loss_vs_peakmass(all_results: list[dict]) -> None:
         loc = r["location"]
         x = r["peak_total_PM3_mass_ug_m3"]
         y = r["L_central"]
-        y_lo = max(0.0, y - r["L_low"])
-        y_hi = max(0.0, r["L_high"] - y)
+        y_lo = max(0.0, y - r["L_spec_reported_reading"])
+        y_hi = 0.0
         lbl = loc.replace("_", " ").title() if loc not in plotted else None
         plotted.add(loc)
 
@@ -1608,13 +1654,13 @@ def _mpl_loss_vs_peakmass(all_results: list[dict]) -> None:
     # the figure caption: in-plot text collided with the error bars on the
     # linear axis.
 
-    # Linear axis in tenths: the losses span only 0.18 to 0.45, so a log axis
-    # adds scientific-notation ticks without revealing extra structure.
+    # Linear axis in tenths: the losses span well under one decade, so a log
+    # axis adds scientific-notation ticks without revealing extra structure.
     ax.set_ylim(0.0, 0.6)
     ax.set_yticks(np.arange(0.0, 0.61, 0.1))
     ax.yaxis.set_major_formatter(matplotlib.ticker.FormatStrFormatter("%.1f"))
     ax.set_xlabel("Peak PM3 mass (µg/m³)", fontsize=_FS)
-    ax.set_ylabel("Coincidence loss L (fraction)", fontsize=_FS)
+    ax.set_ylabel("Coincidence loss L at peak total count (fraction)", fontsize=_FS)
     ax.tick_params(labelsize=_FS)
     ax.legend(fontsize=_FS - 2, loc="upper right")
 
@@ -1668,14 +1714,20 @@ def _write_csv(all_results: list[dict]) -> None:
     for col in (
         "n_peak_cm3",
         "reversal_duration_minutes",
+        "n_total_peak_cm3",
         "L_central",
+        "L_spec_reported_reading",
         "factor_vs_threshold",
-        "n_peak_frac_of_ceiling",
+        "n_total_frac_of_spec_ceiling",
+        "V_max_from_total_peak_cm3",
     ):
         summary.update(_q_stats(col))
 
     summary["coincidence_threshold_cm3"] = COINCIDENCE_THRESHOLD_CM3
     summary["n_meas_ceiling_cm3"] = N_MEAS_CEILING_CM3
+    summary["n_meas_ceiling_spec_reported_cm3"] = N_MEAS_CEILING_SPEC_REPORTED
+    summary["V_central_cm3"] = V_CENTRAL
+    summary["V_spec_reported_cm3"] = V_SPEC_REPORTED
     summary["n_reversal_present"] = int(rev.shape[0])
     summary["n_total_pairs"] = int(valid.shape[0])
     summary["median_peak_PM3_with_reversal_ug_m3"] = (
@@ -1791,31 +1843,44 @@ def _write_markdown(all_results: list[dict]) -> None:
             f"about 28 ug/m3, neither representative of the dense-smoke phenomenon."
         )
 
-        at1_np = np.array([r["n_peak_cm3"] for r in valid if r["instrument"] == "AeroTrak1"])
-        at2_np = np.array([r["n_peak_cm3"] for r in valid if r["instrument"] == "AeroTrak2"])
+        at1_tot = np.array(
+            [r["n_total_peak_cm3"] for r in valid if r["instrument"] == "AeroTrak1"]
+        )
+        at2_tot = np.array(
+            [r["n_total_peak_cm3"] for r in valid if r["instrument"] == "AeroTrak2"]
+        )
+        Lr_arr = np.array(
+            [
+                r["L_spec_reported_reading"]
+                for r in valid
+                if not np.isnan(r.get("L_spec_reported_reading", np.nan))
+            ]
+        )
 
         para2 = (
-            f"Median peak 0.3-0.5 um count concentration across all non-sealed pairs "
-            f"was {_fmt(med_npeak)} particles/cm3, a factor of "
-            f"{_fmt(factor_med, '.1f')} ABOVE the TSI manufacturer's 10% "
-            f"coincidence-loss limit of {COINCIDENCE_THRESHOLD_CM3:.0f} particles/cm3 "
-            f"(5,950,000 particles/ft3, 2.1e8 particles/m3, 2024 spec sheet). "
-            f"The Poisson dead-time model predicts coincidence losses of "
-            f"{_fmt(min_L * 100, '.0f')}% to {_fmt(max_L * 100, '.0f')}% at the "
-            f"measured counts; these are lower bounds because the measured count "
-            f"understates the true concentration once losses are appreciable. The "
-            f"model also caps the reportable count at exp(-1)/V, approximately "
-            f"{N_MEAS_CEILING_CM3:.0f} particles/cm3 (the rollover ceiling), beyond "
-            f"which the reported count declines as the true concentration rises. The "
-            f"observed peaks behave accordingly: AeroTrak2 peaked between "
-            f"{_fmt(float(np.min(at2_np)), '.0f')} and "
-            f"{_fmt(float(np.max(at2_np)), '.0f')} particles/cm3 across the Morning "
-            f"Room burns and AeroTrak1 between {_fmt(float(np.min(at1_np)), '.0f')} "
-            f"and {_fmt(float(np.max(at1_np)), '.0f')} particles/cm3 across the "
-            f"non-sealed Bedroom 2 burns, narrow unit-specific ceilings that did not "
-            f"track smoke intensity. Peak counts pinned at such a ceiling are the "
-            f"signature of a single-particle counter driven past its concentration "
-            f"limit."
+            f"The TSI limit of {COINCIDENCE_THRESHOLD_CM3:.0f} particles/cm3 at "
+            f"10% coincidence loss (5,950,000 particles/ft3, 2.1e8 particles/m3, "
+            f"2024 spec sheet) is one instrument-wide value, so the Poisson model is "
+            f"applied to the TOTAL count of all channels. Peak total counts were "
+            f"{_fmt(float(np.nanmin(at1_tot)), '.0f')} to "
+            f"{_fmt(float(np.nanmax(at1_tot)), '.0f')} particles/cm3 for AeroTrak1 "
+            f"(Bedroom 2) and {_fmt(float(np.nanmin(at2_tot)), '.0f')} to "
+            f"{_fmt(float(np.nanmax(at2_tot)), '.0f')} particles/cm3 for AeroTrak2 "
+            f"(Morning Room). With 210 particles/cm3 read as the true concentration "
+            f"(V = {V_CENTRAL:.3e} cm3) the model predicts losses of "
+            f"{_fmt(min_L * 100, '.0f')}% to {_fmt(max_L * 100, '.0f')}% at those "
+            f"counts; read as the reported concentration (V = {V_SPEC_REPORTED:.3e} "
+            f"cm3), {_fmt(float(np.min(Lr_arr)) * 100, '.0f')}% to "
+            f"{_fmt(float(np.max(Lr_arr)) * 100, '.0f')}%. Both are lower bounds. "
+            f"The spec-based maximum reportable counts are "
+            f"{N_MEAS_CEILING_CM3:.0f} and {N_MEAS_CEILING_SPEC_REPORTED:.0f} "
+            f"particles/cm3; the observed peak totals exceed both, so the spec "
+            f"sensing volume overstates coincidence for these units. The "
+            f"sensing volume fitted against the SMPS is in "
+            f"aerotrak_smps_coincidence_fit.py. For reference, the 0.3-0.5 um "
+            f"channel alone peaked at a median {_fmt(med_npeak)} particles/cm3 "
+            f"({_fmt(factor_med, '.1f')} times the spec limit), and its collapse "
+            f"during the reversal coincides with a rise in the larger channels."
         )
 
         para3 = (

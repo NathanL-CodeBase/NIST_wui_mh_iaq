@@ -6,7 +6,7 @@ Analyzes peak particulate matter concentrations during wildland-urban interface
 instruments to identify maximum concentrations and generate comparative plots.
 
 Instruments:
-    - AeroTrak (Bedroom/Kitchen): Size-resolved PM (0.5-25 µm)
+    - AeroTrak 9306-V2 (Bedroom/Kitchen): six channels, 0.3-25 µm
     - DustTrak: PM1, PM2.5, PM4, PM10, PM15
     - MiniAMS: Chemical species (Burns 1-3 only)
     - PurpleAir: PM2.5 (Burns 6-10 only)
@@ -40,6 +40,7 @@ Update log:
         (rooms argument), labels units 1/2 (AeroTrak2, MODULAIR-PM2), uses the
         shared Wong palette with a line style per instrument, saves the HTML
         instead of opening it, and adds a static journal-style PDF/PNG.
+    2026-12-27: data paths resolved through data_config.json instead of ./burn_data.
 """
 
 # %% IMPORT MODULES
@@ -131,7 +132,7 @@ INSTRUMENT_CONFIG = {
         "special_cases": {},
     },
     "DustTrak": {
-        "file_path": "./burn_data/dusttrak/all_data.xlsx",
+        "file_path": str(get_instrument_path("dusttrak") / "all_data.xlsx"),
         "process_function": "process_dusttrak_data",
         "time_shift": 7,
         "process_pollutants": [
@@ -147,7 +148,7 @@ INSTRUMENT_CONFIG = {
         },
     },
     "MiniAMS": {
-        "file_path": "./burn_data/mini-ams/WUI_AMS_Species.xlsx",
+        "file_path": str(get_instrument_path("miniams") / "WUI_AMS_Species.xlsx"),
         "process_function": "process_miniams_data",
         "time_shift": 0,
         "process_pollutants": [
@@ -162,7 +163,7 @@ INSTRUMENT_CONFIG = {
         "special_cases": {},
     },
     "PurpleAirK": {
-        "file_path": "./burn_data/purpleair/garage-kitchen.xlsx",
+        "file_path": str(get_instrument_path("purpleair") / "garage-kitchen.xlsx"),
         "process_function": "process_purpleairk_data",
         "time_shift": 0,
         "process_pollutants": ["PM2.5 (µg/m³)"],
@@ -191,7 +192,7 @@ INSTRUMENT_CONFIG = {
         "special_cases": {},
     },
     "SMPS": {
-        "file_path": "./burn_data/smps",
+        "file_path": str(get_instrument_path("smps")),
         "process_function": "process_smps_data",
         "time_shift": 0,
         "process_pollutants": ["Total Concentration (µg/m³)"],
@@ -885,8 +886,8 @@ def _collect_burn_traces(burn_to_plot, rooms):
     Returns:
         Tuple (traces, events). traces is a list of dicts with keys
         "instrument", "label", "location", "pollutant", "t_h", "y", in
-        COMPARISON_ORDER. events maps "Garage closed" and "CR Box on" to
-        hours since garage closure (CR Box on omitted if not logged). Returns
+        COMPARISON_ORDER. events maps "Garage closed" and "Air cleaner on" to
+        hours since garage closure (air cleaner omitted if not logged). Returns
         (None, None) if the burn is not in the burn log.
     """
     burn_row = burn_log[burn_log["Burn ID"] == burn_to_plot]
@@ -903,7 +904,7 @@ def _collect_burn_traces(burn_to_plot, rooms):
     if pd.notna(cr_box_on_time_str):
         cr_box_on_time = create_naive_datetime(burn_date.date(), cr_box_on_time_str)
         if pd.notna(cr_box_on_time) and pd.notna(garage_closed_time):
-            events["CR Box on"] = (cr_box_on_time - garage_closed_time).total_seconds() / 3600
+            events["Air cleaner on"] = (cr_box_on_time - garage_closed_time).total_seconds() / 3600
 
     traces = []
     for instrument in COMPARISON_ORDER:
@@ -1184,7 +1185,7 @@ def find_peak_concentrations():
         df_results = df_results.iloc[np.argsort(burn_numbers)]
 
         # Save to Excel in burn_data directory
-        output_filename = "./burn_data/peak_concentrations_all_instruments.xlsx"
+        output_filename = str(get_common_file("peak_concentrations"))
         df_results.to_excel(output_filename)
 
         print(f"\n*** Peak concentrations saved to {output_filename} ***")

@@ -14,7 +14,7 @@ commercial instruments does not imply endorsement by NIST.
 - TSI DustTrak DRX 8533 Data Sheet – https://tsi.com/getmedia/971b8eee-a3da-44be-972f-3aab3ef138b1/DustTrak-DRX-6001981_USA-web?ext=.pdf
 - TSI DustTrak DRX 8533 User Manual – https://tsi.com/getmedia/3699890e-4adf-452f-9029-f3725612d5d1/8533-8534-DustTrak_DRX-6001898-Manual-US?ext=.pdf
 - TSI SMPS 3938 Data Sheet – https://tsi.com/getmedia/3705a532-8dd8-46eb-832d-0bce6ab2921b/SMPS-3938_A4_5001532_RevE_Web?ext=.pdf
-- PurpleAir PA-II-SD Product Page – https://www.purpleair.com/products/purpleair-pa-ii
+- PurpleAir Classic PA-II Product Page – https://www.purpleair.com/products/purpleair-pa-ii
 
 ### Environmental sensors
 

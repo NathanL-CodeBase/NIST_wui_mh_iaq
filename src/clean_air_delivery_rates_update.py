@@ -81,17 +81,6 @@ from datetime import datetime as dt
 from scipy import optimize
 from bokeh.plotting import figure, show, output_file, output_notebook
 from bokeh.models import (
-
-import sys
-from pathlib import Path
-
-# Add repository root to path for portable data access
-script_dir = Path(__file__).parent
-repo_root = script_dir.parent
-sys.path.insert(0, str(repo_root))
-
-from src.data_paths import get_data_root, get_instrument_path, get_common_file
-
     ColumnDataSource,
     Band,
     Label,
@@ -103,6 +92,17 @@ from src.data_paths import get_data_root, get_instrument_path, get_common_file
     LegendItem,
     Div,
 )
+
+import sys
+from pathlib import Path
+
+# Add repository root to path for portable data access
+script_dir = Path(__file__).parent
+repo_root = script_dir.parent
+sys.path.insert(0, str(repo_root))
+
+from src.data_paths import get_data_root, get_instrument_path, get_common_file
+
 from bokeh.layouts import gridplot, row, column
 
 # from bokeh.io import output_notebook#, export_png

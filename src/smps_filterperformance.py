@@ -77,6 +77,16 @@ from datetime import datetime as dt
 from scipy import optimize
 from bokeh.plotting import figure, show, output_file, output_notebook
 from bokeh.models import (
+    ColumnDataSource,
+    Band,
+    Label,
+    Arrow,
+    OpenHead,
+    CrosshairTool,
+    Span,
+    Legend,
+    LegendItem,
+)
 
 import sys
 from pathlib import Path
@@ -88,16 +98,6 @@ sys.path.insert(0, str(repo_root))
 
 from src.data_paths import get_data_root, get_instrument_path, get_common_file
 
-    ColumnDataSource,
-    Band,
-    Label,
-    Arrow,
-    OpenHead,
-    CrosshairTool,
-    Span,
-    Legend,
-    LegendItem,
-)
 from bokeh.layouts import gridplot, row, column
 from functools import reduce
 

@@ -70,6 +70,7 @@ Notes:
 
 Author: Nathan Lima
 Date: 2024-2025
+Updated: 2026-12-27 (axis labels in cm⁻³).
 """
 
 # %%
@@ -319,7 +320,7 @@ def create_plots_for_burn(burn_number):
         bedroom_title = f"{burn_number.upper()} Bedroom Particle Count Comparison"
         p_bedroom = create_standard_figure(
             bedroom_title,
-            y_axis_label="Particulate Matter Particle Count (#/cm³)",
+            y_axis_label="Particulate Matter Particle Count (cm⁻³)",
             x_range=(-1, 4),
             y_range=(1e-4, 1e5),
         )
@@ -588,7 +589,7 @@ def create_plots_for_burn(burn_number):
         kitchen_title = f"{burn_number.upper()} Kitchen Particle Count Comparison"
         p_kitchen = create_standard_figure(
             kitchen_title,
-            y_axis_label="Particulate Matter Particle Count (#/cm³)",
+            y_axis_label="Particulate Matter Particle Count (cm⁻³)",
             x_range=(-1, 4),
             y_range=(1e-4, 1e5),
         )

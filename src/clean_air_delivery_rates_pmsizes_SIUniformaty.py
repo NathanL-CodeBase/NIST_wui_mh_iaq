@@ -601,7 +601,7 @@ def create_burn4_comparison_plot():
             line_color="black",
             line_width=1,
             line_dash="dashed",
-            legend_label="CR Box on",
+            legend_label="Air cleaner on",
         )
 
     # Plot decay curves for both instruments

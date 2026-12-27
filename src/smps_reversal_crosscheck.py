@@ -39,6 +39,14 @@ Outputs:
 
 Author: Nathan Lima
 Created: 2026-07-07
+Updated: 2026-12-27 (Poisson inversion applied to the AeroTrak TOTAL count,
+    since the spec limit covers every particle in the beam; the 0.3-0.5 um
+    channel collapses partly because counts move into larger channels, so
+    inverting it alone overstated the true concentration. The total-count
+    trace is added to the figure. The data-based sensing volume and the
+    SMPS-to-AeroTrak ratio outside overload are in
+    src/aerotrak_smps_coincidence_fit.py.)
+Updated: 2026-12-27 (burn numbers without a leading zero; bottom margin raised so the x label clears the five-entry legend).
 """
 
 import sys
@@ -71,6 +79,7 @@ from src.aerotrak_coincidence import (  # noqa: E402
     BEDROOM_SEALED_BURNS,
     COINCIDENCE_THRESHOLD_CM3,
     N_MEAS_CEILING_CM3,
+    TOTAL_COL,
     V_CENTRAL,
     _day_slice,
     _load_aerotrak_all,
@@ -110,8 +119,9 @@ _CSV_COLS = [
     "t_smps_max",
     "smps_max_over_ch1_peak",
     "smps_over_aerotrak_at_peak",
-    "predicted_true_from_ch1_peak_cm3",
-    "predicted_true_from_ch1_trough_cm3",
+    "aerotrak_total_peak_cm3",
+    "aerotrak_total_at_ch1_trough_cm3",
+    "predicted_true_total_from_trough_cm3",
     "smps_exceeds_reported_ch1",
     "n_smps_scans_in_window",
     "notes",
@@ -272,6 +282,8 @@ def analyze_burn(
         return None
     at_win_times = at_times[at_mask].reset_index(drop=True)
     at_win_ch1 = ch1[at_mask].reset_index(drop=True)
+    total = pd.to_numeric(df_day[TOTAL_COL], errors="coerce") if TOTAL_COL in df_day.columns else None
+    at_win_total = total[at_mask].reset_index(drop=True) if total is not None else None
 
     i_peak = int(at_win_ch1.idxmax())
     ch1_peak = float(at_win_ch1.iloc[i_peak])
@@ -303,8 +315,16 @@ def analyze_burn(
             t_smps_max = sm_win_times.iloc[j]
             smps_at_peak = _nearest_value(sm_win_times, sm_win_vals, t_ch1_peak, SMPS_TOL)
 
-    pred_from_peak = _poisson_true_upper_root(ch1_peak)
-    pred_from_trough = _poisson_true_upper_root(ch1_trough)
+    # The spec limit applies to the total count, so the inversion uses the total
+    # at the Ch1 trough. The peak total sits at or above the spec maximum and
+    # has no upper root.
+    total_peak = float(at_win_total.max()) if at_win_total is not None else np.nan
+    total_trough = (
+        _nearest_value(at_win_times, at_win_total, t_ch1_trough, AEROTRAK_TOL)
+        if at_win_total is not None
+        else np.nan
+    )
+    pred_from_trough = _poisson_true_upper_root(total_trough)
 
     smps_over_at_peak = (
         smps_at_peak / ch1_peak if not np.isnan(smps_at_peak) and ch1_peak > 0 else np.nan
@@ -336,8 +356,9 @@ def analyze_burn(
         "t_smps_max": t_smps_max,
         "smps_max_over_ch1_peak": smps_max_over_ch1_peak,
         "smps_over_aerotrak_at_peak": smps_over_at_peak,
-        "predicted_true_from_ch1_peak_cm3": pred_from_peak,
-        "predicted_true_from_ch1_trough_cm3": pred_from_trough,
+        "aerotrak_total_peak_cm3": total_peak,
+        "aerotrak_total_at_ch1_trough_cm3": total_trough,
+        "predicted_true_total_from_trough_cm3": pred_from_trough,
         "smps_exceeds_reported_ch1": smps_exceeds,
         "n_smps_scans_in_window": n_scans,
         "notes": "; ".join(notes),
@@ -346,6 +367,7 @@ def analyze_burn(
         "_win_end": win_end,
         "_at_times": at_win_times,
         "_at_ch1": at_win_ch1,
+        "_at_total": at_win_total,
         "_df_smps": df_smps,
     }
 
@@ -387,6 +409,9 @@ def _plot_small_multiples(results: list[dict]) -> None:
         at_min = (r["_at_times"] - t0).dt.total_seconds() / 60.0
         ax.plot(at_min, r["_at_ch1"], color=at_color, lw=1.6,
                 label="AeroTrak1 Ch1, 0.3 µm to 0.5 µm (reported)")
+        if r.get("_at_total") is not None:
+            ax.plot(at_min, r["_at_total"], color=REF_LINE, lw=1.2, ls="-",
+                    label="AeroTrak1 total, ≥ 0.3 µm (reported)")
 
         df_smps = r["_df_smps"]
         if df_smps is not None:
@@ -409,7 +434,7 @@ def _plot_small_multiples(results: list[dict]) -> None:
         ax.axhline(N_MEAS_CEILING_CM3, color=REF_LINE, lw=0.8, ls="-.")
         ax.axhline(COINCIDENCE_THRESHOLD_CM3, color=REF_LINE, lw=0.8, ls=":")
         ax.set_yscale("log")
-        ax.set_title(f"Burn {int(r['burn'].replace('burn', '')):02d}", fontsize=11, fontweight="bold")
+        ax.set_title(f"Burn {int(r['burn'].replace('burn', ''))}", fontsize=11, fontweight="bold")
         ax.tick_params(labelsize=10)
 
     # Blank any unused panels.
@@ -418,8 +443,8 @@ def _plot_small_multiples(results: list[dict]) -> None:
 
     # Reserve generous margins, then place shared labels and the legend at
     # distinct heights so nothing overlaps.
-    fig.subplots_adjust(left=0.10, right=0.98, top=0.93, bottom=0.16, hspace=0.42, wspace=0.26)
-    fig.text(0.54, 0.075, "Minutes from reversal-window start", ha="center", fontsize=12)
+    fig.subplots_adjust(left=0.10, right=0.98, top=0.93, bottom=0.20, hspace=0.42, wspace=0.26)
+    fig.text(0.54, 0.115, "Minutes from reversal-window start", ha="center", fontsize=12)
     fig.text(0.015, 0.55, "Number concentration (particles·cm⁻³)", va="center", rotation=90, fontsize=12)
 
     handles, labels = axes[0][0].get_legend_handles_labels()
@@ -428,11 +453,11 @@ def _plot_small_multiples(results: list[dict]) -> None:
         plt.Line2D([], [], color=REF_LINE, ls=":", lw=0.8),
     ]
     labels += [
-        f"Poisson rollover ceiling ({N_MEAS_CEILING_CM3:.0f} particles·cm⁻³)",
+        f"Spec Poisson maximum, total count ({N_MEAS_CEILING_CM3:.0f} particles·cm⁻³)",
         f"10 % coincidence limit ({COINCIDENCE_THRESHOLD_CM3:.0f} particles·cm⁻³)",
     ]
     fig.legend(
-        handles, labels, loc="lower center", bbox_to_anchor=(0.54, -0.04),
+        handles, labels, loc="lower center", bbox_to_anchor=(0.54, -0.05),
         ncol=2, fontsize=9, frameon=False,
     )
 
@@ -472,7 +497,7 @@ def _write_outputs(results: list[dict]) -> None:
     r_min = float(with_smps["smps_max_over_ch1_peak"].min())
     r_max = float(with_smps["smps_max_over_ch1_peak"].max())
     smps_med = float(with_smps["smps_300_437_max_window_cm3"].median())
-    pred_med = float(with_smps["predicted_true_from_ch1_trough_cm3"].median())
+    pred_med = float(with_smps["predicted_true_total_from_trough_cm3"].median())
 
     summary = (
         "# SMPS reversal cross-check - summary\n\n"
@@ -486,8 +511,9 @@ def _write_outputs(results: list[dict]) -> None:
         f"upper bin is about 414 nm, the 300-437 nm sum is a lower bound on the "
         f"true 0.3-0.5 um (Ch1) count, so the real discrepancy is larger.\n\n"
         f"The median SMPS 300-437 nm window maximum was approximately "
-        f"{smps_med:.0f} particles/cm3. The Poisson rollover model, inverted from "
-        f"the suppressed Ch1 trough, implies a median true concentration of "
+        f"{smps_med:.0f} particles/cm3. The Poisson model with the spec sensing "
+        f"volume, inverted from the AeroTrak total count at the Ch1 trough, "
+        f"implies a median true total concentration of "
         f"approximately {pred_med:.0f} particles/cm3. The SMPS lower bound and the "
         f"rollover prediction agree in direction and order of magnitude: the true "
         f"concentration greatly exceeds the reported count, as coincidence "

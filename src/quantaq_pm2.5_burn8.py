@@ -71,6 +71,9 @@ from src.data_paths import get_data_root, get_instrument_path, get_common_file
 
 # Set paths and load data
 data_root = get_data_root()  # Portable path - auto-configured
+# Later joins below expect absolute_path; it was never defined after the
+# move to data_paths, so every run stopped with a NameError.
+absolute_path = str(data_root)
 burn_log_path = os.path.join(absolute_path, str(get_common_file('burn_log')))
 burn_log = pd.read_excel(burn_log_path, sheet_name="Sheet2")
 

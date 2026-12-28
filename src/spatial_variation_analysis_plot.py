@@ -54,6 +54,7 @@ Update log:
         arrival-lag figure (both 3.33 x 3.00 in, burn-number x-axis) with a
         plain two-line y-axis label in place of the R_sub symbol.
     2026-12-27: --overwrite replaces same-day figure files.
+    2026-12-28: R_sub figure limited to open-room burns (Burn 6 removed).
     2026-12-28: ratio-vs-air-cleaner fits need 3+ burns (2 points are joined
         without a fit); HTML files get dated ASCII names; CRBox column renamed
         AirCleaner_Activation_Ratio.
@@ -751,6 +752,10 @@ def plot_r_sub(aerotrak_df, output_dir, pm_size="PM3 (µg/m³)", overwrite=False
 
     sub = aerotrak_df[aerotrak_df["PM_Size"] == pm_size].copy()
     sub = sub[sub["R_sub_median"].notna()]
+    # Open-room burns only; a closed bedroom door (Burns 5 and 6) makes the
+    # ratio a measure of the seal rather than of room-to-room transport.
+    if "bedroom_door_closed" in sub.columns:
+        sub = sub[sub["bedroom_door_closed"] != True]
     sub = sub.sort_values("Burn_ID", key=lambda s: s.map(_burn_sort_key))
     if sub.empty:
         print("  [skip] no R_sub values to plot")

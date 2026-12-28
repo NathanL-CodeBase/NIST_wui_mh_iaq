@@ -110,6 +110,7 @@ Update log:
         (Bedroom 2 AeroTrak duplicate rows removed) instead of the hand-edited
         copy; coincidence flag uses n_total_frac_of_spec_ceiling; per-burn
         arrival lags printed as Bedroom 2 minus Morning Room.
+    2026-12-28: R_sub summary limited to open-room burns (Burn 6 excluded).
     2026-12-28: Burn 3 Bedroom 2 5-minute rolling average removed; it smoothed the
         sawtooth from Morning Room rows copied into the Bedroom 2 export,
         which are now dropped. Copied-row removal moved to
@@ -1505,10 +1506,14 @@ def analyze_spatial_variation():
                     )
 
         # PM3 R_sub across burns
+        # Open-room burns only: with the bedroom door closed (Burns 5 and 6)
+        # the ratio describes the seal, not room-to-room transport.
         pm3 = aerotrak_df[aerotrak_df["PM_Size"] == "PM3 (µg/m³)"]
+        if "bedroom_door_closed" in pm3.columns:
+            pm3 = pm3[pm3["bedroom_door_closed"] != True]
         r_sub = pm3["R_sub_median"].dropna() if "R_sub_median" in pm3.columns else pd.Series(dtype=float)
         if not r_sub.empty:
-            print(f"\nR_sub_median (Bed2/MR, PM3, both < {RELIABLE_REGIME_UG_M3:.0f} ug/m^3):")
+            print(f"\nR_sub_median (Bed2/MR, PM3, both < {RELIABLE_REGIME_UG_M3:.0f} ug/m^3, open-room burns):")
             print(
                 f"  median across burns={r_sub.median():.3f}, "
                 f"range {r_sub.min():.3f} to {r_sub.max():.3f}, N={len(r_sub)} burns"

@@ -209,13 +209,13 @@ python src/spatial_variation_analysis_plot.py
 
 ### Regenerating the instrument-paper figures
 
-From the repo root in Windows PowerShell, with the `wui` conda environment and this machine's `data_config.json` in place:
+With the `wui` conda environment active and this machine's `data_config.json` in place:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\regenerate_figures.ps1
+conda activate wui; python scripts\regenerate_figures.py
 ```
 
-The script checks `data_config.json` for every key the figure scripts read, then runs them in dependency order and prints a pass/fail summary. Outputs carry today's date; add `-Overwrite` to replace files already written today.
+The script checks `data_config.json` for every key the figure scripts read, then runs them in dependency order and prints a pass/fail summary with a log in the system temp folder. Outputs carry today's date; add `--overwrite` to replace files already written today, `--only STEP ...` to run selected steps, or `--list` to see the steps.
 
 ### Data Structure
 
@@ -312,7 +312,7 @@ WUI_smoke/
 - **`fig_style.py`**: Shared ES&T Air figure styling for the Section 3.2 instrument figures: single source of truth for matplotlib settings, column widths (single, 1.5, and double), and the colorblind-safe Okabe-Ito categorical palette used by the bracketing, MODULAIR-PM peak-window, MODULAIR-PM post-peak, AeroTrak coincidence, and SMPS reversal figures
 - **`remove_aerotrak_dup_data.py`**: Duplicate AeroTrak timestamp removal
 - **`mh_relay_control_log.py`**: HVAC relay control log processing
-- **`toc_figure_script.py`**: Table of contents figure for the companion paper (Lima et al. 2026, ACS ES&T Air, https://doi.org/10.1021/acsestair.6c00137); kept to reproduce the published graphic, not run by `regenerate_figures.ps1`
+- **`toc_figure_script.py`**: Table of contents figure for the companion paper (Lima et al. 2026, ACS ES&T Air, https://doi.org/10.1021/acsestair.6c00137); kept to reproduce the published graphic, not run by `regenerate_figures.py`
 - **`toc_visual_abstract.py`**: Visual abstract (TOC graphic) for the instrument paper at the ACS size of 3.25 x 1.75 in: schematic floor plan with the smoke path from the barrel through the open overhead garage door to the Morning Room and Bedroom 2. The right half shows schematic (not measured) responses of a photometer, an optical particle counter, and a low-cost sensor to one smoke peak. Writes dated PDF, PNG, and RGB TIF at 600 dpi
 
 #### Data Release (`src/data_release/`)

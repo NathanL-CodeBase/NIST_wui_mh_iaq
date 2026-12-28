@@ -25,7 +25,7 @@ Instrument Label Mapping:
 Author: Nathan Lima
 Date: 2024-2025
 Updated: 2026-12-27 (data paths resolved through data_config.json instead of ./burn_data).
-Updated: 2026-12-27 (marked as the companion paper's TOC; removed from regenerate_figures.ps1).
+Updated: 2026-12-27 (marked as the companion paper's TOC; not run by regenerate_figures.py).
 """
 
 # %% IMPORT MODULES

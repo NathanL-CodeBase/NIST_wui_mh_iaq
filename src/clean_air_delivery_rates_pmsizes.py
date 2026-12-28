@@ -30,7 +30,8 @@ Analysis Features:
     - SMPS size bins: 9-100nm, 100-200nm, 200-300nm, 300-437nm
     - Chemical species (MiniAMS): Organic, Nitrate, Sulfate, Ammonium, Chloride
     - Automatic decay period detection based on concentration derivatives
-    - Special case handling for burn3 (rolling average) and burn6 (CR Box timing)
+    - Special case handling for burn6 (air cleaner timing); Bedroom 2 rows
+      copied from the Morning Room record are dropped (src/aerotrak_dedup.py)
     - Quality control filtering based on instrument status columns
     - Interactive Bokeh plots with fitted decay curves
 
@@ -61,6 +62,11 @@ Applications:
 Author: Nathan Lima
 Institution: National Institute of Standards and Technology (NIST)
 Date: 2024-2026
+Update log:
+    2026-12-28: Bedroom 2 rows copied from the Morning Room record are
+        dropped; the Burn 2 Bedroom 2 decays were Morning Room data. The
+        Burn 3 Bedroom 2 5-minute rolling average is removed; it smoothed the
+        sawtooth those copied rows caused.
 """
 
 # %%
@@ -78,7 +84,12 @@ from bokeh.models import ColumnDataSource, Div
 from bokeh.plotting import figure, show
 
 sys.path.insert(0, str(Path(__file__).parent))
-from data_paths import get_common_file, get_instrument_path
+try:
+    # Shares one path resolver (and one "[OK] Loaded" line) with callers such
+    # as decay_window_sensitivity.py that import this module as src.*
+    from src.data_paths import get_common_file, get_instrument_path
+except ImportError:  # run directly: only src/ is on sys.path
+    from data_paths import get_common_file, get_instrument_path
 
 # Import metadata_utils from scripts folder
 scripts_path = Path(__file__).parent.parent / "scripts"
@@ -173,7 +184,6 @@ INSTRUMENT_CONFIG = {
         "plot_pollutants": ["PM1 (µg/m³)", "PM3 (µg/m³)", "PM10 (µg/m³)"],
         "normalize_pollutant": "PM3 (µg/m³)",
         "special_cases": {
-            "burn3": {"apply_rolling_average": True},
             "burn6": {"custom_decay_time": True, "decay_end_offset": 0.25},
         },
         "datetime_column": "Date and Time",
@@ -438,6 +448,13 @@ def process_aerotrak_data(file_path, instrument="AeroTrakB"):
 
     # Strip whitespace from column names to avoid issues
     aerotrak_data.columns = aerotrak_data.columns.str.strip()
+
+    # The Bedroom 2 export carries copies of Morning Room rows on 2024-05-01
+    # to 05-08 (Burns 2 and 3); without this the Burn 2 Bedroom 2 decay is
+    # Morning Room data and Burn 3 mixes both rooms.
+    if instrument == "AeroTrakB":
+        from aerotrak_dedup import drop_copied_rows
+        aerotrak_data = drop_copied_rows(aerotrak_data)
 
     # Define size channels and initialize a dictionary for size values
     size_channels = ["Ch1", "Ch2", "Ch3", "Ch4", "Ch5", "Ch6"]

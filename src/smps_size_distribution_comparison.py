@@ -2,7 +2,7 @@
 SMPS particle size distribution comparison: WUI smoke vs. KCl challenge aerosol.
 
 Purpose: Generate SI figure for ea-2026-00137g comparing normalized dN/dlogDp
-         distributions of WUI mixed-fuel smoke (Burn 01, 2024-04-26) and the KCl
+         distributions of WUI mixed-fuel smoke (Burn 1, 2024-04-26) and the KCl
          aerosol used for ASTM CADR derivation in Link et al. (2024). Supports the
          claim that KCl-derived CADRs predict WUI smoke removal performance.
 Author:  Nathan Lima
@@ -14,6 +14,8 @@ Updates:
                 spectra, GMD, GSD, and fractional removal are unchanged; the
                 absolute pre/post-PAC panel rises by a factor of 64.
     2026-12-27: y label in cm⁻³; legend reads before/after air cleaner.
+    2026-12-28: Burn 1 label without a leading zero; outputs named
+                YYYY-MM-DD_<name>; --overwrite replaces same-day files.
 """
 
 import json
@@ -29,6 +31,20 @@ import pandas as pd
 # fig_style regardless of the caller's working directory.
 sys.path.insert(0, str(Path(__file__).parent))
 from smps_units import channels_per_decade  # noqa: E402
+
+import datetime  # noqa: E402
+
+# Output files carry a YYYY-MM-DD_ prefix; --overwrite replaces same-day files.
+OVERWRITE = "--overwrite" in sys.argv
+
+
+def _dated(output_dir, name):
+    """Return output_dir / 'YYYY-MM-DD_<name>', refusing to replace a same-day
+    file unless --overwrite was given."""
+    out = Path(output_dir) / f"{datetime.date.today().isoformat()}_{name}"
+    if out.exists() and not OVERWRITE:
+        raise FileExistsError(f"{out} exists. Pass --overwrite to replace it.")
+    return out
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Paths
@@ -539,13 +555,9 @@ def plot_pre_post_pac_spectra(burn_date="2024-05-31", data_type="numConc"):
         ax.xaxis.set_minor_formatter(ticker.NullFormatter())
 
     burn_id = f"burn{list(_BURN_SUFFIX).index(burn_date) + 1}"
-    out_pdf = output_dir / f"smps_pre_post_pac_spectra_{burn_id}.pdf"
-    out_png = output_dir / f"smps_pre_post_pac_spectra_{burn_id}.png"
+    out_pdf = _dated(output_dir, f"smps_pre_post_pac_spectra_{burn_id}.pdf")
+    out_png = _dated(output_dir, f"smps_pre_post_pac_spectra_{burn_id}.png")
     for out in (out_pdf, out_png):
-        if out.exists():
-            import datetime as _dt
-
-            out = out.with_name(f"{out.stem}_{_dt.date.today().isoformat()}{out.suffix}")
         fig.savefig(out, dpi=600, bbox_inches="tight")
         print(f"  Figure saved: {out}")
     plt.close(fig)
@@ -575,7 +587,7 @@ dist_wui_raw = df_wui.iloc[peak_idx_wui].values.astype(float)
 gmd_wui, gsd_wui = compute_gmd_gsd(d_wui, dist_wui_raw)
 dist_wui = peak_normalize(dist_wui_raw)
 
-print("WUI smoke (Burn 01)")
+print("WUI smoke (Burn 1)")
 print(f"  Peak scan row   : {peak_idx_wui} of {len(tc_wui)}")
 print(f"  Total conc      : {tc_wui[peak_idx_wui]:.1f} #/cm³")
 print(f"  GMD             : {gmd_wui:.1f} nm")
@@ -631,7 +643,7 @@ ax.plot(
     dist_wui,
     color="#D55E00",
     linewidth=1.8,
-    label="WUI smoke, Burn 01",
+    label="WUI smoke, Burn 1",
 )
 ax.plot(
     d_kcl,
@@ -683,8 +695,8 @@ ax.grid(True, which="minor", linestyle=":", linewidth=0.3, alpha=0.3, color="0.6
 
 fig.tight_layout()
 
-out_pdf = output_dir / "SI_smps_size_distribution_comparison.pdf"
-out_png = output_dir / "SI_smps_size_distribution_comparison.png"
+out_pdf = _dated(output_dir, "SI_smps_size_distribution_comparison.pdf")
+out_png = _dated(output_dir, "SI_smps_size_distribution_comparison.png")
 fig.savefig(out_pdf, dpi=600, bbox_inches="tight")
 fig.savefig(out_png, dpi=600, bbox_inches="tight")
 print(f"\nFigure saved: {out_pdf}")

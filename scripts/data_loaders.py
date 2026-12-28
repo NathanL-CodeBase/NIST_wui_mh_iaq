@@ -15,6 +15,9 @@ Functions:
 
 Author: Nathan Lima
 Date: 2024-2025
+Update log:
+    2026-12-28: process_aerotrak_data drops Morning Room rows copied into the
+        Bedroom 2 export; the Burn 3 rolling average is off by default.
 """
 
 import pandas as pd
@@ -91,7 +94,7 @@ def process_aerotrak_data(
     burn_date=None,
     garage_closed_time=None,
     burn_number=None,
-    apply_rolling_avg=True,
+    apply_rolling_avg=False,
 ):
     """
     Process AeroTrak particle counter data.
@@ -114,7 +117,9 @@ def process_aerotrak_data(
     burn_number : str, optional
         Burn ID (e.g., 'burn3') - used to determine if rolling average needed
     apply_rolling_avg : bool, optional
-        Whether to apply rolling average for burn3 (default: True)
+        Whether to apply the 5-minute rolling average for burn3 (default:
+        False; it was only needed while Morning Room rows were mixed into the
+        Bedroom 2 record)
 
     Returns:
     --------
@@ -138,13 +143,20 @@ def process_aerotrak_data(
     ------
     - Automatically filters by instrument status (Flow Status, Laser Status)
     - Converts particle counts from total to #/cm³
-    - Applies 5-minute rolling average for burn3 if apply_rolling_avg=True
+    - Drops Morning Room rows copied into the Bedroom 2 export (AeroTrakB)
+    - Applies 5-minute rolling average for burn3 only if apply_rolling_avg=True
     - Size channel values extracted from first row of data
     """
     try:
         # Load data
         data = pd.read_excel(file_path)
         data.columns = data.columns.str.strip()
+
+        # The Bedroom 2 export carries copies of Morning Room rows on
+        # 2024-05-01 to 05-08; remove them before anything else.
+        if instrument == "AeroTrakB":
+            from src.aerotrak_dedup import drop_copied_rows
+            data = drop_copied_rows(data)
 
         # Extract size values for each channel
         size_values = {}

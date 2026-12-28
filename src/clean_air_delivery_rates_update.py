@@ -69,6 +69,10 @@ Notes:
 
 Author: Nathan Lima
 Date: 2024-2025
+Update log:
+    2026-12-28: input workbooks located through data_config.json keys instead
+        of os.chdir; Bedroom 2 burn2 and burn3 decay sheets (Morning Room
+        copies) blanked.
 """
 
 # %% RUN
@@ -109,9 +113,6 @@ from bokeh.layouts import gridplot, row, column
 from functools import reduce
 
 # %% RUN User defines directory path for datset, dataset used, and dataset final location
-# User set absolute_path
-data_root = get_data_root()  # Portable path - auto-configured  # USER ENTERED PROJECT PATH
-os.chdir(str(data_root))
 
 # use only one dataset at a time
 dataset = "QuantAQb"  # USER ENTERED selected
@@ -159,9 +160,18 @@ if dataset == "AeroTrakB":
         sheet_name = f"burn{i}"
         # Read and process the sheet
         df = pd.read_excel(
-            "./burn_dates_decay_aerotraks_bedroom.xlsx", sheet_name=sheet_name
+            get_common_file("burn_dates_decay_aerotrak_bedroom"), sheet_name=sheet_name
         )
         df = df.drop(columns=columns_to_drop)
+
+        # The burn2 and burn3 sheets of the Bedroom 2 decay workbook are row-for-
+        # row copies of the Morning Room sheets (Bedroom 2 has no record before
+        # Burn 3, and its Burn 3 export was merged with the Morning Room file).
+        # Blank their counts so they are not plotted as Bedroom 2 data.
+        if sheet_name in ("burn2", "burn3"):
+            count_cols = [c for c in df.columns if c.endswith("(#)")]
+            df[count_cols] = np.nan
+            print(f"  {sheet_name}: Bedroom 2 decay sheet is a Morning Room copy; counts blanked.")
 
         # Perform unit conversion before renaming
         df["Ch1 Diff (#)"] /= 2830
@@ -227,7 +237,7 @@ elif dataset == "AeroTrakK":
         sheet_name = f"burn{i}"
         # Read and process the sheet
         df = pd.read_excel(
-            "./burn_dates_decay_aerotraks_kitchen.xlsx", sheet_name=sheet_name
+            get_common_file("burn_dates_decay_aerotrak_kitchen"), sheet_name=sheet_name
         )
         df = df.drop(columns=columns_to_drop)
 
@@ -256,12 +266,12 @@ elif dataset == "AeroTrakK":
     df = df[df["min_from_peak"] >= -120]
 
 elif dataset == "DustTrak":
-    df = pd.read_excel("./burn_dates_decay_dusttrak.xlsx", sheet_name="plotdata")
+    df = pd.read_excel(get_common_file("burn_dates_decay_dusttrak"), sheet_name="plotdata")
 
 elif dataset == "PurpleAir":
     # Define file paths
-    file_garage = "./burn_dates_decay_purpleair_garage.xlsx"
-    file_kitchen = "./burn_dates_decay_purpleair_kitchen.xlsx"
+    file_garage = get_common_file("burn_dates_decay_purpleair_garage")
+    file_kitchen = get_common_file("burn_dates_decay_purpleair_kitchen")
 
     # Initialize dictionaries to hold DataFrames for each sheet
     dfs_garage = {}
@@ -387,7 +397,7 @@ elif dataset in ("QuantAQb", "QuantAQk"):
             print(df.head())
 
 elif dataset == "SMPS":
-    df = pd.read_excel("./burn_dates_decay_smps.xlsx", sheet_name="plotdata")
+    df = pd.read_excel(get_common_file("burn_dates_decay_smps"), sheet_name="plotdata")
 
 # %% RUN for plot
 if dataset == "AeroTrakB":
@@ -498,6 +508,8 @@ if dataset == "AeroTrakB":
 
     # Plot decay data
     for label, data in decay_data.items():
+        if np.all(np.isnan(data)):  # blanked Morning Room copy (burn2, burn3)
+            continue
         # Get line properties for the current series
         color = line_properties[label]["color"]
         line_dash = line_properties[label]["line_dash"]

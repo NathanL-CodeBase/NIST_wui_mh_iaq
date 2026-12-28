@@ -110,6 +110,10 @@ Update log:
         (Bedroom 2 AeroTrak duplicate rows removed) instead of the hand-edited
         copy; coincidence flag uses n_total_frac_of_spec_ceiling; per-burn
         arrival lags printed as Bedroom 2 minus Morning Room.
+    2026-12-28: Burn 3 Bedroom 2 5-minute rolling average removed; it smoothed the
+        sawtooth from Morning Room rows copied into the Bedroom 2 export,
+        which are now dropped. Copied-row removal moved to
+        src/aerotrak_dedup.py.
 """
 
 import os
@@ -337,34 +341,9 @@ def _drop_foreign_rows(df, other_instrument_key):
         df with exact Morning Room duplicate rows removed. Unchanged if the
         fingerprint columns are absent.
     """
-    other_path = get_instrument_path(other_instrument_key) / "all_data.xlsx"
-    other = pd.read_excel(other_path)
-    other.columns = other.columns.str.strip()
+    from src.aerotrak_dedup import drop_copied_rows
 
-    if "Date and Time" not in df.columns or "Date and Time" not in other.columns:
-        return df  # cannot fingerprint; leave unchanged
-
-    df = df.copy()
-    df["Date and Time"] = pd.to_datetime(df["Date and Time"])
-    other["Date and Time"] = pd.to_datetime(other["Date and Time"])
-
-    key_cols = ["Date and Time"] + [c for c in _AEROTRAK_DIFF_COLS if c in df.columns]
-    if not set(key_cols).issubset(other.columns):
-        return df  # cannot fingerprint; leave unchanged
-
-    foreign_keys = set(other[key_cols].itertuples(index=False, name=None))
-    is_foreign = [
-        row in foreign_keys
-        for row in df[key_cols].itertuples(index=False, name=None)
-    ]
-    n_dropped = int(np.sum(is_foreign))
-    if n_dropped:
-        days = sorted(df.loc[is_foreign, "Date and Time"].dt.date.unique().tolist())
-        print(
-            f"  [loader] Dropped {n_dropped} Morning Room duplicate rows merged "
-            f"into the Bedroom 2 record on {', '.join(str(d) for d in days)}."
-        )
-    return df[[not f for f in is_foreign]].reset_index(drop=True)
+    return drop_copied_rows(df, other_instrument_key)
 
 
 def process_aerotrak_data(file_path, instrument="AeroTrakB"):
@@ -1022,6 +1001,34 @@ def calculate_average_ratio_and_rsd(
 # ============================================================================
 # MAIN ANALYSIS FUNCTION
 # ============================================================================
+def _print_ratio_summary(label, df):
+    """Print burn and row counts plus mean and median of each ratio metric.
+
+    Burns counted are those with at least one non-empty ratio, not the
+    placeholder rows written for burns without an air cleaner or without a
+    Bedroom 2 record. The median sits beside the mean because a few PM0.5
+    activation ratios (above 10) dominate the mean.
+    """
+    if df.empty:
+        return
+    metrics = ["Peak_Ratio_Index", "AirCleaner_Activation_Ratio", "Average_Ratio", "RSD_%"]
+    has_ratio = df[metrics].notna().any(axis=1)
+    print(f"\n{label} Summary:")
+    print(f"  Burns with ratios: {df.loc[has_ratio, 'Burn_ID'].nunique()} "
+          f"({int(has_ratio.sum())} of {len(df)} rows)")
+    for col, name in [
+        ("Peak_Ratio_Index", "Peak ratio"),
+        ("AirCleaner_Activation_Ratio", "Air-cleaner activation ratio"),
+        ("Average_Ratio", "Average ratio"),
+        ("RSD_%", "RSD (%)"),
+    ]:
+        vals = df[col].dropna()
+        if vals.empty:
+            print(f"  {name}: N/A")
+        else:
+            print(f"  {name}: mean {vals.mean():.3f}, median {vals.median():.3f} (n={len(vals)})")
+
+
 def analyze_spatial_variation():
     """Main function to analyze spatial variation for all burns and instruments"""
 
@@ -1112,7 +1119,7 @@ def analyze_spatial_variation():
         cr_box_time = burn_info["CR Box on"].iloc[0]
 
         if pd.isna(cr_box_time) or cr_box_time == "n/a":
-            print(f"  CR Box not used for {burn_id}, skipping")
+            print(f"  Air cleaner not used for {burn_id}, skipping")
             continue
 
         burn_num = int(burn_id.replace("burn", ""))
@@ -1183,7 +1190,7 @@ def analyze_spatial_variation():
                                 "Burn_ID": burn_id,
                                 "PM_Size": pm_size,
                                 "Peak_Ratio_Index": peak_ratio,
-                                "CRBox_Activation_Ratio": crbox_ratio,
+                                "AirCleaner_Activation_Ratio": crbox_ratio,
                                 "Average_Ratio": avg_ratio,
                                 "RSD_%": rsd,
                                 "R_sub_median": r_sub_med,
@@ -1276,7 +1283,7 @@ def analyze_spatial_variation():
                                 "Burn_ID": burn_id,
                                 "PM_Size": pm_size,
                                 "Peak_Ratio_Index": peak_ratio,
-                                "CRBox_Activation_Ratio": crbox_ratio,
+                                "AirCleaner_Activation_Ratio": crbox_ratio,
                                 "Average_Ratio": avg_ratio,
                                 "RSD_%": rsd,
                                 "R_sub_median": r_sub_med,
@@ -1387,7 +1394,7 @@ def analyze_spatial_variation():
     # the ratio columns left NaN.
     ratio_cols = [
         "Peak_Ratio_Index",
-        "CRBox_Activation_Ratio",
+        "AirCleaner_Activation_Ratio",
         "Average_Ratio",
         "RSD_%",
         "R_sub_median",
@@ -1456,74 +1463,11 @@ def analyze_spatial_variation():
     print("SUMMARY STATISTICS")
     print(f"{'='*60}")
 
-    if not aerotrak_df.empty:
-        print("\nAeroTrak Summary:")
-        print(f"  Burns analyzed: {aerotrak_df['Burn_ID'].nunique()}")
-        print(f"  Total measurements: {len(aerotrak_df)}")
-
-        # Calculate means only for non-null values
-        peak_mean = aerotrak_df["Peak_Ratio_Index"].dropna().mean()
-        crbox_mean = aerotrak_df["CRBox_Activation_Ratio"].dropna().mean()
-        avg_mean = aerotrak_df["Average_Ratio"].dropna().mean()
-        rsd_mean = aerotrak_df["RSD_%"].dropna().mean()
-
-        # Fixed f-string formatting
-        print(
-            f"  Mean Peak Ratio: {peak_mean:.3f}"
-            if not pd.isna(peak_mean)
-            else "  Mean Peak Ratio: N/A"
-        )
-        print(
-            f"  Mean CR Box Activation Ratio: {crbox_mean:.3f}"
-            if not pd.isna(crbox_mean)
-            else "  Mean CR Box Activation Ratio: N/A"
-        )
-        print(
-            f"  Mean Average Ratio: {avg_mean:.3f}"
-            if not pd.isna(avg_mean)
-            else "  Mean Average Ratio: N/A"
-        )
-        print(
-            f"  Mean RSD: {rsd_mean:.1f}%"
-            if not pd.isna(rsd_mean)
-            else "  Mean RSD: N/A"
-        )
-
-    if not quantaq_df.empty:
-        print("\nQuantAQ Summary:")
-        print(f"  Burns analyzed: {quantaq_df['Burn_ID'].nunique()}")
-        print(f"  Total measurements: {len(quantaq_df)}")
-
-        # Calculate means only for non-null values
-        peak_mean = quantaq_df["Peak_Ratio_Index"].dropna().mean()
-        crbox_mean = quantaq_df["CRBox_Activation_Ratio"].dropna().mean()
-        avg_mean = quantaq_df["Average_Ratio"].dropna().mean()
-        rsd_mean = quantaq_df["RSD_%"].dropna().mean()
-
-        # Fixed f-string formatting
-        print(
-            f"  Mean Peak Ratio: {peak_mean:.3f}"
-            if not pd.isna(peak_mean)
-            else "  Mean Peak Ratio: N/A"
-        )
-        print(
-            f"  Mean CR Box Activation Ratio: {crbox_mean:.3f}"
-            if not pd.isna(crbox_mean)
-            else "  Mean CR Box Activation Ratio: N/A"
-        )
-        print(
-            f"  Mean Average Ratio: {avg_mean:.3f}"
-            if not pd.isna(avg_mean)
-            else "  Mean Average Ratio: N/A"
-        )
-        print(
-            f"  Mean RSD: {rsd_mean:.1f}%"
-            if not pd.isna(rsd_mean)
-            else "  Mean RSD: N/A"
-        )
+    _print_ratio_summary("AeroTrak", aerotrak_df)
+    _print_ratio_summary("QuantAQ", quantaq_df)
 
     # ------------------------------------------------------------------
-    # Section 3.3 text inputs: arrival lag, R_sub, Burn 03 suppressed flag
+    # Section 3.3 text inputs: arrival lag, R_sub, Burn 3 suppressed flag
     # ------------------------------------------------------------------
     print(f"\n{'='*60}")
     print("SECTION 3.3 TEXT INPUTS")
@@ -1570,11 +1514,11 @@ def analyze_spatial_variation():
                 f"range {r_sub.min():.3f} to {r_sub.max():.3f}, N={len(r_sub)} burns"
             )
 
-        # Burn 03 suppressed-regime status
+        # Burn 3 suppressed-regime status
         b3 = per_burn[per_burn["Burn_ID"] == "burn3"]
         if not b3.empty and "peak_in_suppressed_regime" in b3.columns:
             r = b3.iloc[0]
-            print("\nBurn 03 suppressed-regime status:")
+            print("\nBurn 3 suppressed-regime status:")
             print(f"  peak_in_suppressed_regime = {r.get('peak_in_suppressed_regime')}")
             print(
                 f"  n_total_frac_of_spec_ceiling: Bed2="

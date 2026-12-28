@@ -65,6 +65,7 @@ Updated: 2026-12-27 (values scaled by channels per decade so the color bar is
     concentration. The fixed number-concentration color window is shifted by
     log10(64) so the picture is unchanged.)
 Updated: 2026-12-27 (data paths resolved through data_config.json instead of ./burn_data; color-bar label in cm⁻³; PAC shading labels renamed for the air cleaner).
+Updated: 2026-12-28 (output files named YYYY-MM-DD_<name>; --overwrite replaces same-day files; scan-gap printout fixed).
 """
 
 # %%
@@ -83,6 +84,9 @@ from bokeh.layouts import column
 from bokeh.palettes import Turbo256
 
 import sys
+
+# Output files carry a YYYY-MM-DD_ prefix; --overwrite replaces same-day files.
+OVERWRITE = "--overwrite" in sys.argv
 from pathlib import Path
 
 # Add repository root to path for portable data access
@@ -99,6 +103,19 @@ from src.smps_units import channels_per_decade
 # Set output to display plots in the notebook only when running under one.
 # In a plain script, output_notebook() and show() trigger an IPython display
 # hook that raises NotImplementedError, so guard both.
+def _dated_output(name):
+    """Return the output-figures path for YYYY-MM-DD_<name>.
+
+    Raises FileExistsError when today's file exists and --overwrite was not
+    given, so a rerun never replaces a figure silently.
+    """
+    out = get_common_file("output_figures") / f"{datetime.date.today().isoformat()}_{name}"
+    if out.exists() and not OVERWRITE:
+        raise FileExistsError(f"{out} exists. Pass --overwrite to replace it.")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    return str(out)
+
+
 def _in_notebook():
     try:
         from IPython import get_ipython
@@ -569,8 +586,8 @@ def _report_burn_quality(burn_date, description, data_type, time_hours, events):
     around = np.sort(th[(th >= gc) & (th <= pac + 0.5)]) if gc is not None else np.array([])
     if around.size >= 2:
         max_gap_min = float(np.max(np.diff(around)) * 60.0)
-        print(f"  Max scan gap across PAC window: {max_gap_min:.0f} s -> "
-              f"{max_gap_min:.1f} min")
+        print(f"  Max scan gap across PAC window: {max_gap_min * 60:.0f} s "
+              f"({max_gap_min:.1f} min)")
         if max_gap_min > 10.0:
             raise ValueError(
                 f"Data-quality stop for {burn_date}: {max_gap_min:.1f} min gap "
@@ -719,9 +736,7 @@ def save_est_png(data_for_plot, time_hours, size_bins, description, data_type,
 
     output_dir = get_common_file("output_figures")
     output_dir.mkdir(parents=True, exist_ok=True)
-    out = output_dir / f"SMPS_{description}_{data_type}_heatmap.png"
-    if out.exists():
-        out = out.with_name(f"{out.stem}_{_dt.date.today().isoformat()}{out.suffix}")
+    out = Path(_dated_output(f"SMPS_{description}_{data_type}_heatmap.png"))
     fig.savefig(out, dpi=600, bbox_inches="tight")
     plt.close(fig)
     print(f"  ES&T PNG saved: {out}")
@@ -1041,7 +1056,7 @@ def process_single_burn(burn_date, data_type="numConc", time_start=0, time_end=2
 
         # Then save the figure to file
         output_file_path = (
-            str(get_common_file("output_figures") / f"SMPS_{description}_{data_type}_heatmap.html")
+            _dated_output(f"SMPS_{description}_{data_type}_heatmap.html")
         )
         output_file(output_file_path)
         save(heatmap, filename=output_file_path)
@@ -1056,6 +1071,8 @@ def process_single_burn(burn_date, data_type="numConc", time_start=0, time_end=2
 
         print(f"Completed {description} heatmap")
         return True
+    except FileExistsError:
+        raise  # stop so the run reports it; rerun with --overwrite
     except Exception as e:
         print(f"Error creating heatmap for {description}: {e}")
         import traceback
@@ -1213,7 +1230,7 @@ def process_all_burns(data_type="numConc", time_start=0, time_end=24):
 
             # Then save to file
             output_file_path = (
-                str(get_common_file("output_figures") / f"SMPS_{description}_{data_type}_heatmap.html")
+                _dated_output(f"SMPS_{description}_{data_type}_heatmap.html")
             )
             output_file(output_file_path)
             save(heatmap, filename=output_file_path)
@@ -1227,6 +1244,8 @@ def process_all_burns(data_type="numConc", time_start=0, time_end=24):
             )
 
             print(f"Completed {description} heatmap")
+        except FileExistsError:
+            raise  # stop so the run reports it; rerun with --overwrite
         except Exception as e:
             print(f"Error creating heatmap for {description}: {e}")
             import traceback
@@ -1254,6 +1273,11 @@ if __name__ == "__main__":
     parser.add_argument(
         "--all", action="store_true",
         help="Process all burns (keeps the original CLI behavior).",
+    )
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="replace output files already written today (read as OVERWRITE at import)",
     )
     args = parser.parse_args()
 

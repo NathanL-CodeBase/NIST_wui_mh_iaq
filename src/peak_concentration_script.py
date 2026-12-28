@@ -31,7 +31,7 @@ Configuration:
 Notes:
     - Times normalized to "garage door closed" event
     - Concentrations in µg/m³ (mass) or #/cm³ (number)
-    - Burn 3 uses 5-min rolling average; Burn 6 has custom decay window
+    - Burn 6 has a custom decay window
 
 Author: Nathan Lima
 Date: 2025
@@ -45,6 +45,9 @@ Update log:
     2026-12-27: Bedroom 2 AeroTrak rows that copy the Morning Room record
         (2024-05-01 to 05-08) are dropped before peaks are taken; Burn 2 and
         Burn 3 Bedroom 2 peaks were Morning Room values.
+    2026-12-28: Burn 3 Bedroom 2 5-minute rolling average removed; it smoothed the
+        sawtooth from Morning Room rows copied into the Bedroom 2 export,
+        which are now dropped.
 """
 
 # %% IMPORT MODULES
@@ -117,7 +120,6 @@ INSTRUMENT_CONFIG = {
         ],
         "datetime_column": "Date and Time",
         "special_cases": {
-            "burn3": {"apply_rolling_average": True},
             "burn6": {"custom_decay_time": True, "decay_end_offset": 0.25},
         },
     },
@@ -1203,7 +1205,7 @@ def find_peak_concentrations():
 
         print(f"\n*** Peak concentrations saved to {output_filename} ***")
         print(
-            f"Results shape: {df_results.shape} (instrument-pollutant combinations × burns)"
+            f"Results shape: {df_results.shape} (burns × instrument-pollutant combinations)"
         )
         print("\nFirst few rows:")
         print(df_results.iloc[:5, :].to_string())
@@ -1226,9 +1228,8 @@ def main():
         if results_df is not None:
             print("\nProcessing completed successfully!")
             print(
-                f"Created matrix with {len(results_df)} rows "
-                f"(instrument-pollutant combinations) and "
-                f"{len(results_df.columns)} columns (burns)"
+                f"Created matrix with {len(results_df)} rows (burns) and "
+                f"{len(results_df.columns)} columns (instrument-pollutant combinations)"
             )
         else:
             print("No data was processed successfully")

@@ -54,6 +54,9 @@ Update log:
         arrival-lag figure (both 3.33 x 3.00 in, burn-number x-axis) with a
         plain two-line y-axis label in place of the R_sub symbol.
     2026-12-27: --overwrite replaces same-day figure files.
+    2026-12-28: ratio-vs-air-cleaner fits need 3+ burns (2 points are joined
+        without a fit); HTML files get dated ASCII names; CRBox column renamed
+        AirCleaner_Activation_Ratio.
 """
 
 import os
@@ -118,14 +121,14 @@ BURN_TO_CRBOX_COUNT = {"burn4": 1, "burn9": 2}
 # Color mapping for ratio types (each ratio gets a unique color)
 RATIO_COLORS = {
     "Peak_Ratio_Index": "#d62728",  # Red
-    "CRBox_Activation_Ratio": "#1f77b4",  # Blue
+    "AirCleaner_Activation_Ratio": "#1f77b4",  # Blue
     "Average_Ratio": "#2ca02c",  # Green
 }
 
 # Display names for ratios in legend
 RATIO_DISPLAY_NAMES = {
     "Peak_Ratio_Index": "Peak Ratio",
-    "CRBox_Activation_Ratio": "CR Box Activation",
+    "AirCleaner_Activation_Ratio": "Air-Cleaner Activation",
     "Average_Ratio": "Average Ratio",
 }
 
@@ -144,7 +147,7 @@ PM_SIZES = ["PM1 (µg/m³)", "PM2.5 (µg/m³)", "PM10 (µg/m³)"]
 AEROTRAK_PM_SIZE_FOR_PM25 = "PM3 (µg/m³)"
 
 # Ratio metrics to plot
-RATIO_METRICS = ["Peak_Ratio_Index", "CRBox_Activation_Ratio", "Average_Ratio"]
+RATIO_METRICS = ["Peak_Ratio_Index", "AirCleaner_Activation_Ratio", "Average_Ratio"]
 
 # Arrival-lag and R_sub figures sit side by side on the poster, so they share
 # one size: single column (3.33 in) by 3.00 in, tall enough for the two-line
@@ -280,7 +283,7 @@ def create_fitted_curve(x_data, y_data, num_points=100):
 def perform_linear_fit(x_data, y_data):
     """Perform linear regression with full statistics
 
-    Note: For 2-point data, the fit is perfect (R²=1.0, residuals=0).
+    Note: For 2-point data the fit is exact (R²=1.0); callers fit only 3+ points.
     In this case, AIC is set to -inf to indicate the best possible fit,
     and standard errors are set to 0.
     """
@@ -524,8 +527,23 @@ def create_spatial_variation_plot(
                 legend_label=f"{ratio_display} - {device_name}",
             )
 
-            # Add fitted curve for this instrument and ratio (if we have enough points)
-            if len(all_x) >= 2:
+            # Fit only with 3 or more burns: a line through 2 points always has
+            # R^2 = 1 and says nothing about fit quality, so 2 points are joined
+            # by a plain line without a fit.
+            if len(all_x) == 2:
+                order = np.argsort(all_x)
+                p.line(
+                    np.array(all_x)[order],
+                    np.array(all_y)[order],
+                    color=ratio_color,
+                    line_width=1,
+                    alpha=0.6,
+                    line_dash="dotted",
+                )
+                print(
+                    f"    NO FIT: {ratio_display} - {device_name}: 2 points joined by a line"
+                )
+            elif len(all_x) >= 3:
                 # Convert to numpy arrays and sort by x
                 x_array = np.array(all_x)
                 y_array = np.array(all_y)
@@ -933,8 +951,11 @@ def main():
         layout = column(p, metadata_div)
 
         # Save figure
-        output_filename = f"{pm_size.replace(' ', '_').replace('/', '_')}.html"
-        output_path = os.path.join(OUTPUT_DIR, output_filename)
+        # Dated, ASCII-only name: "PM2.5 (ug/m3)" -> YYYY-MM-DD_spatial_variation_PM2p5.html
+        size_token = pm_size.split(" ")[0].replace(".", "p")
+        output_path = str(dated_stem(OUTPUT_DIR, f"spatial_variation_{size_token}")) + ".html"
+        if os.path.exists(output_path) and "--overwrite" not in sys.argv:
+            raise FileExistsError(f"{output_path} exists. Pass --overwrite to replace it.")
 
         output_file(output_path)
         save(layout)

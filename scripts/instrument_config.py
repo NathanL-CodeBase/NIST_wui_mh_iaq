@@ -132,7 +132,9 @@ UNIT_CONVERSIONS = {
 # Burn-Specific Special Cases
 # ============================================================================
 
-# Burn 3 requires rolling average to reduce noise
+# Window of the former Burn 3 rolling average. The Burn 3 "noise" it smoothed
+# was Morning Room rows copied into the Bedroom 2 export; src/aerotrak_dedup.py
+# now removes those rows, so no instrument applies the average.
 BURN3_ROLLING_WINDOW_MINUTES = 5
 
 # Burn 6 custom decay end time offset (hours)
@@ -141,7 +143,6 @@ BURN6_DECAY_END_OFFSET = 0.25
 # Special case configurations for specific instruments and burns
 INSTRUMENT_SPECIAL_CASES = {
     "AeroTrakB": {
-        "burn3": {"apply_rolling_average": True},
         "burn6": {"custom_decay_time": True, "decay_end_offset": 0.25},
     },
     "AeroTrakK": {},
@@ -540,8 +541,8 @@ def get_special_cases(instrument):
     Examples:
     ---------
     >>> cases = get_special_cases('AeroTrakB')
-    >>> cases['burn3']
-    {'apply_rolling_average': True}
+    >>> cases['burn6']
+    {'custom_decay_time': True, 'decay_end_offset': 0.25}
 
     >>> cases = get_special_cases('QuantAQB')
     >>> cases['burn6']

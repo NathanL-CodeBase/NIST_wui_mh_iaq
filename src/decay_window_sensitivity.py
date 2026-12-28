@@ -46,6 +46,9 @@ Update log:
     2026-10-28: Initial version (response to reviewer comment on decay-rate
         consistency across instruments, v4 manuscript comment 10).
     2026-12-27: burn numbers without a leading zero.
+    2026-12-28: fit windows taken from the unrounded generated decay files
+        (the AeroTrakK edited file rounds them to 2 significant figures, which
+        made the Burn 9 refit 4.2 instead of 5.0 h^-1).
 """
 
 import argparse
@@ -102,6 +105,11 @@ BURNS = ["burn6", "burn7", "burn8", "burn9", "burn10"]
 
 # Published decay files (the companion-paper values).
 DECAY_FILE = "{inst}_decay_and_CADR_edited.xlsx"
+# Unrounded output of clean_air_delivery_rates_pmsizes.py. Some edited files
+# (AeroTrakK) hold window bounds rounded to two significant figures; refitting
+# Burn 9 over 0.21 to 0.73 h instead of 0.2056 to 0.7306 h gives k = 4.2 h^-1
+# instead of 5.0 h^-1, so the window bounds come from this file.
+GENERATED_FILE = "{inst}_decay_and_CADR.xlsx"
 
 # Fit-quality flag used by the published analysis (RSD = SE(k) / k).
 RSD_MAX = 0.10
@@ -186,11 +194,29 @@ def burn_series(data: pd.DataFrame, inst: str, burn_id: str) -> pd.DataFrame | N
     return out.reset_index(drop=True)
 
 
-def load_published(inst: str) -> pd.DataFrame:
-    """Published decay rows for one instrument (first sheet of the edited file)."""
-    path = get_common_file("burn_calcs") / DECAY_FILE.format(inst=inst)
+def load_published(inst: str, template: str = DECAY_FILE) -> pd.DataFrame:
+    """Decay rows for one instrument (first sheet of the edited or generated file)."""
+    path = get_common_file("burn_calcs") / template.format(inst=inst)
+    if not path.exists():
+        return pd.DataFrame(columns=["decay_start_time", "decay_end_time", "decay"])
     df = pd.read_excel(path, sheet_name=0)
     return df[df["pollutant"] == INSTRUMENTS[inst][1]].set_index("burn")
+
+
+def published_window(inst: str, burn: str, edited: pd.DataFrame,
+                     generated: pd.DataFrame) -> tuple:
+    """Fit window (h) for one burn: the unrounded generated bounds when they
+    round to the edited bounds, otherwise the edited bounds (a hand edit)."""
+    e0 = float(edited.loc[burn, "decay_start_time"])
+    e1 = float(edited.loc[burn, "decay_end_time"])
+    if burn in generated.index:
+        g0 = float(generated.loc[burn, "decay_start_time"])
+        g1 = float(generated.loc[burn, "decay_end_time"])
+        if all(abs(g - e) <= 0.005 + 0.05 * abs(e) for g, e in ((g0, e0), (g1, e1))):
+            return g0, g1
+        print(f"  {burn} {INSTRUMENTS[inst][0]}: edited window {e0:.4g} to {e1:.4g} h "
+              f"differs from generated {g0:.4g} to {g1:.4g} h; using the edited window.")
+    return e0, e1
 
 
 # ==============================================================================
@@ -246,6 +272,7 @@ def analyze() -> tuple[pd.DataFrame, dict]:
         (burn, inst) -> burn series, for the figure.
     """
     published = {inst: load_published(inst) for inst in INSTRUMENTS}
+    generated = {inst: load_published(inst, GENERATED_FILE) for inst in INSTRUMENTS}
     data = {}
     for inst in INSTRUMENTS:
         print(f"Loading {inst} ...")
@@ -259,8 +286,8 @@ def analyze() -> tuple[pd.DataFrame, dict]:
         for inst in insts:
             s = burn_series(data[inst], inst, burn)
             series[(burn, inst)] = s
-            p = published[inst].loc[burn]
-            windows[inst] = (float(p["decay_start_time"]), float(p["decay_end_time"]))
+            windows[inst] = published_window(inst, burn, published[inst],
+                                             generated[inst])
             if s is not None and not s.empty:
                 # Verification: print the range and units of each fitted series.
                 print(f"  {burn} {INSTRUMENTS[inst][0]}: {INSTRUMENTS[inst][1]} "
@@ -354,7 +381,8 @@ def write_tables(df: pd.DataFrame, spread: pd.DataFrame, stem: Path, overwrite: 
         "",
         f"Run {date.today().isoformat()}. Model C(t) = A exp(-k t), fitted with the "
         "published curve_fit routine. Published values from "
-        "`<instrument>_decay_and_CADR_edited.xlsx`. Times are hours since "
+        "`<instrument>_decay_and_CADR_edited.xlsx`; fit windows from the "
+        "unrounded `<instrument>_decay_and_CADR.xlsx`. Times are hours since "
         "garage-door closure. The common window is the intersection of the "
         "published windows for that burn. k in h⁻¹; CI is 1.96 × SE.",
         "",

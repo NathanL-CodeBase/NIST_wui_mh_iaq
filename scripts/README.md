@@ -45,7 +45,7 @@ Data filtering, transformation, and quality control functions.
 **Key Functions:**
 - `g_mean(x)` - Calculate geometric mean (for log-normal distributions)
 - `filter_by_burn_dates(data, burn_range, datetime_column, burn_log)` - Filter to specific burn dates
-- `calculate_rolling_average_burn3(data, datetime_column)` - Apply 5-minute rolling average for burn3
+- `calculate_rolling_average_burn3(data, datetime_column)` - 5-minute rolling average for burn3 (no longer used: the Burn 3 noise was Morning Room rows copied into the Bedroom 2 export, now removed by `src/aerotrak_dedup.py`)
 - `split_data_by_nan(df, x_col, y_col, gap_threshold_hours=0.1)` - Split data at NaN gaps for plotting
 - `filter_by_status_columns(data, status_columns, valid_status='OK')` - Filter by instrument status
 - `remove_outliers(data, column, method='iqr', threshold=1.5)` - Outlier detection and removal
@@ -368,10 +368,6 @@ df = pd.read_excel(aerotrak_path)
 df = apply_time_shift(df, 'AeroTrakB', 'Date and Time')
 df = filter_by_status_columns(df)
 df = calculate_time_since_garage_closed(df, 'Date and Time', garage_closed_time)
-
-# For burn3, apply rolling average
-if burn_number == 'burn3':
-    df = calculate_rolling_average_burn3(df, 'Date and Time')
 
 # Create plot
 p = create_standard_figure(

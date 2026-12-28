@@ -65,7 +65,7 @@ Dependencies:
 Notes:
     - Instrument time shifts automatically applied for synchronization
     - QuantAQ data only available for burns 4-10
-    - Burn 3 data includes 5-minute rolling average smoothing
+    - Bedroom 2 rows copied from the Morning Room record are dropped on load
     - Status flags (Flow Status, Laser Status) used for quality filtering
 
 Author: Nathan Lima

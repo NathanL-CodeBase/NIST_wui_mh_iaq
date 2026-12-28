@@ -102,11 +102,7 @@ from bokeh.layouts import gridplot, row, column
 from functools import reduce
 
 # %% RUN User defines directory path for datset, dataset used, and dataset final location
-# User set absolute_path
-data_root = get_data_root()  # Portable path - auto-configured  # USER ENTERED PROJECT PATH
-os.chdir(str(data_root))
-
-df = pd.read_excel("./burn_dates_decay_smps.xlsx", sheet_name="plotdata")
+df = pd.read_excel(get_common_file("burn_dates_decay_smps"), sheet_name="plotdata")
 
 # %% Number of filters
 # For visualization in Jupyter Notebook

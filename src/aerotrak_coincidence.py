@@ -291,30 +291,9 @@ def _drop_foreign_rows(df: pd.DataFrame, other_instrument: str) -> pd.DataFrame:
     pd.DataFrame
         df with exact other-instrument duplicates removed.
     """
-    other_path = get_instrument_path(INSTR_KEY[other_instrument]) / "all_data.xlsx"
-    other = pd.read_excel(other_path)
-    other.columns = other.columns.str.strip()
-    other["Date and Time"] = pd.to_datetime(other["Date and Time"])
+    from src.aerotrak_dedup import drop_copied_rows
 
-    key_cols = ["Date and Time"] + [c for c in _DIFF_COLS if c in df.columns]
-    if not set(key_cols).issubset(other.columns):
-        return df  # cannot fingerprint; leave unchanged
-
-    foreign_keys = set(other[key_cols].itertuples(index=False, name=None))
-    is_foreign = [
-        row in foreign_keys
-        for row in df[key_cols].itertuples(index=False, name=None)
-    ]
-    n_dropped = int(np.sum(is_foreign))
-    if n_dropped:
-        days = sorted(
-            df.loc[is_foreign, "Date and Time"].dt.date.unique().tolist()
-        )
-        print(
-            f"  [loader] Dropped {n_dropped} {other_instrument}-duplicate rows "
-            f"merged into the record on {', '.join(str(d) for d in days)}."
-        )
-    return df[[not f for f in is_foreign]].reset_index(drop=True)
+    return drop_copied_rows(df, INSTR_KEY[other_instrument])
 
 
 def _load_aerotrak_all(instrument: str) -> pd.DataFrame:
@@ -1839,8 +1818,8 @@ def _write_markdown(all_results: list[dict]) -> None:
             f"ug/m3 (range {_fmt(min_pm3_rev, '.0f')} to {_fmt(max_pm3_rev, '.0f')} "
             f"ug/m3). The two sealed Bedroom 2 pairs (Burns 05 and 06) are excluded "
             f"from every aggregate because concentrations in the sealed room were "
-            f"low: Burn 05 AeroTrak1 showed no reversal at a peak PM3 of about "
-            f"24 ug/m3, and Burn 06 AeroTrak1 showed a flagged reversal at only "
+            f"low: Burn 5 AeroTrak1 showed no reversal at a peak PM3 of about "
+            f"24 ug/m3, and Burn 6 AeroTrak1 showed a flagged reversal at only "
             f"about 28 ug/m3, neither representative of the dense-smoke phenomenon."
         )
 

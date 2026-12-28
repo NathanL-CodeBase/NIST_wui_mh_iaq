@@ -83,9 +83,6 @@ from src.data_paths import get_data_root, get_instrument_path, get_common_file
 
 
 # %% RUN User defines directory path for datset, dataset used, and dataset final location
-# User set absolute_path
-data_root = get_data_root()  # Portable path - auto-configuredburn_data/purpleair/"  # USER ENTERED PROJECT PATH
-os.chdir(str(data_root))
 
 # use only one dataset at a time
 dataset = "garage-kitchen"  # USER ENTERED selected
@@ -94,11 +91,13 @@ print("dataset selected: " + dataset)
 # Set up Datasets that are used
 print(dataset + " dataset selected and final file path defined")
 if dataset == "garage-kitchen":
-    dfk = pd.read_excel("./garage-kitchen.xlsx", sheet_name="(P2)kitchen")
-    dfg = pd.read_excel("./garage-kitchen.xlsx", sheet_name="(P1)garage")
-
-elif dataset == "ahs21":
-    df = pd.read_csv("./ahs_data/2021/household.csv")  # USER ENTERED FINAL PATH FOR AHS
+    garage_kitchen_file = get_instrument_path("purpleair") / "garage-kitchen.xlsx"
+    dfk = pd.read_excel(garage_kitchen_file, sheet_name="(P2)kitchen")
+    dfg = pd.read_excel(garage_kitchen_file, sheet_name="(P1)garage")
+else:
+    # The rest of the script plots the garage and kitchen sensors, so no other
+    # dataset can run through it.
+    raise ValueError(f"Unsupported dataset '{dataset}'; only 'garage-kitchen' is implemented.")
 
 dfk["DateTime"] = pd.to_datetime(dfk["DateTime"])
 dfk = dfk.set_index("DateTime")

@@ -153,7 +153,7 @@ def main():
     report.to_csv(out_path, index=False, encoding="utf-8-sig")
 
     # Console report for the Section 3.4 rewrite.
-    print("Burn 01 natural (no-filtration) SMPS band decay")
+    print("Burn 1 natural (no-filtration) SMPS band decay")
     print("=" * 70)
     for _, r in report.iterrows():
         if r["rsd_flag"] in ("excluded", "excluded_or_missing"):

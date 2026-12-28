@@ -42,6 +42,9 @@ Update log:
         instead of opening it, and adds a static journal-style PDF/PNG.
     2026-12-27: data paths resolved through data_config.json instead of ./burn_data.
     2026-12-27: --overwrite replaces same-day figure files.
+    2026-12-27: Bedroom 2 AeroTrak rows that copy the Morning Room record
+        (2024-05-01 to 05-08) are dropped before peaks are taken; Burn 2 and
+        Burn 3 Bedroom 2 peaks were Morning Room values.
 """
 
 # %% IMPORT MODULES
@@ -66,6 +69,7 @@ repo_root = script_dir.parent
 sys.path.insert(0, str(repo_root))
 
 from src.data_paths import get_data_root, get_instrument_path, get_common_file
+from src.aerotrak_coincidence import _drop_foreign_rows
 from src.plot_style import apply_bokeh_text, series_style
 from src.plot_style import figsize as journal_figsize
 from src.project_style import (
@@ -261,6 +265,14 @@ def process_aerotrak_data(file_path, instrument="AeroTrakB"):
     """Process AeroTrak data with standardized output format"""
     aerotrak_data = pd.read_excel(file_path)
     aerotrak_data.columns = aerotrak_data.columns.str.strip()
+
+    # The Bedroom 2 export carries exact copies of Morning Room rows on
+    # 2024-05-01 to 2024-05-08 (Burns 2 and 3). Drop them before the time shift,
+    # as aerotrak_coincidence.py and spatial_variation_analysis.py do, so the
+    # Bedroom 2 peaks are not Morning Room values.
+    if instrument == "AeroTrakB":
+        aerotrak_data["Date and Time"] = pd.to_datetime(aerotrak_data["Date and Time"])
+        aerotrak_data = _drop_foreign_rows(aerotrak_data, "AeroTrak2")
 
     # Define size channels and initialize a dictionary for size values
     size_channels = ["Ch1", "Ch2", "Ch3", "Ch4", "Ch5", "Ch6"]
@@ -595,7 +607,7 @@ def process_smps_data(file_path, instrument="SMPS"):
             if not bin_ranges:
                 bin_ranges = [(min_size, 100), (100, 200), (200, 300), (300, max_size)]
                 bin_columns = [
-                    f"Æ©{int(start)}-{int(end)}nm (µg/m³)" for start, end in bin_ranges
+                    f"Ʃ{int(start)}-{int(end)}nm (µg/m³)" for start, end in bin_ranges
                 ]
                 INSTRUMENT_CONFIG["SMPS"]["process_pollutants"] = bin_columns + [
                     "Total Concentration (µg/m³)"

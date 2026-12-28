@@ -666,7 +666,7 @@ def create_burn4_comparison_plot():
     # Save plot only if flag is set
     if SAVE_FIGURES:
         os.makedirs(str(get_common_file('output_figures')), exist_ok=True)
-        html_filename = "./Paper_figures/SI_Burn4_AeroTrak_comparison.html"
+        html_filename = str(get_common_file("output_figures") / "SI_Burn4_AeroTrak_comparison.html")
         output_file(html_filename)
         show(layout)
         print(f"Figure saved to {html_filename}")

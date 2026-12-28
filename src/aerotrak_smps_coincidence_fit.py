@@ -44,6 +44,8 @@ Update log:
                 burn log, and journal figure style.
     2026-12-27  Added --overwrite; without it, same-day outputs are not
                 replaced and the run stops with FileExistsError.
+    2026-12-27  Garage-closure line named in the legend of both reversal
+                figures (it was unlabeled in the Figure 3 Burn 3 panel).
 """
 
 import sys
@@ -517,7 +519,7 @@ def _reversal_panel(ax, d: pd.DataFrame, ign, gc, band: pd.Series | None, legend
     if band is not None and len(band):
         ax.plot((band.index - ign).total_seconds() / 60.0, band.values, "o", ms=2.5,
                 color=COLORS["smps"], label="SMPS 300 nm to 437 nm (mobility)")
-    ax.axvline((gc - ign).total_seconds() / 60.0, color="0.4", lw=0.8)
+    ax.axvline((gc - ign).total_seconds() / 60.0, color="0.4", lw=0.8, label="Garage closed")
     ax.set_yscale("log")
     ax.set_ylim(1, 3e4)
     if legend:
@@ -570,7 +572,7 @@ def plot_reversal_figures(at1, at2, burn_log, smps, stem_main, stem_si, overwrit
             axes[k // ncol][k % ncol].axis("off")
         handles, labels = axes[0][0].get_legend_handles_labels()
         fig.legend(handles, labels, loc="outside upper center", ncol=2, fontsize=7, frameon=False)
-        fig.supxlabel("Minutes from ignition (vertical line: garage closure)", fontsize=8)
+        fig.supxlabel("Minutes from ignition", fontsize=8)
         fig.supylabel("Number concentration (cm$^{-3}$)", fontsize=8)
         save_pdf_png(fig, stem_si, overwrite=overwrite)
 

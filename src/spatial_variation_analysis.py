@@ -106,6 +106,10 @@ Update log:
         as Bedroom 2 minus Morning Room (positive = Morning Room first). The
         stored arrival_lag_min_* columns keep their original sign.
     2026-12-27: edited peak-concentration file located through data_config.json.
+    2026-12-27: Peak inputs read from the generated peak_concentrations file
+        (Bedroom 2 AeroTrak duplicate rows removed) instead of the hand-edited
+        copy; coincidence flag uses n_total_frac_of_spec_ceiling; per-burn
+        arrival lags printed as Bedroom 2 minus Morning Room.
 """
 
 import os
@@ -664,12 +668,19 @@ def process_quantaq_data(file_path, instrument="QuantAQB"):
 
 
 def load_peak_concentrations():
-    """Load peak concentration data from Excel file"""
-    peak_file = get_common_file("peak_concentrations").with_name("peak_concentrations_all_instruments_edited.xlsx")
+    """
+    Load the peak concentrations written by peak_concentration_script.py.
+
+    Reads the generated workbook rather than the hand-edited
+    peak_concentrations_all_instruments_edited.xlsx: the hand edits there are
+    MiniAMS values only, which this analysis does not use, and the generated
+    file carries the Bedroom 2 AeroTrak correction (Morning Room duplicate
+    rows removed), so a rerun reproduces these inputs.
+    """
+    peak_file = get_common_file("peak_concentrations")
 
     try:
-        # Read the data sheet
-        peak_data = pd.read_excel(peak_file, sheet_name="data")
+        peak_data = pd.read_excel(peak_file, sheet_name=0)
 
         print(f"Peak concentration data loaded: {peak_data.shape}")
 
@@ -722,8 +733,10 @@ def load_coincidence_flags():
     burns = sorted(set(bed.index) | set(morn.index))
     rows = []
     for burn in burns:
-        frac_bed = bed["n_peak_frac_of_ceiling"].get(burn, np.nan)
-        frac_morn = morn["n_peak_frac_of_ceiling"].get(burn, np.nan)
+        # Peak TOTAL count (all channels) over the spec Poisson maximum; the
+        # coincidence limit applies to the total count, not to Ch1 alone.
+        frac_bed = bed["n_total_frac_of_spec_ceiling"].get(burn, np.nan)
+        frac_morn = morn["n_total_frac_of_spec_ceiling"].get(burn, np.nan)
         pm3_bed = bed["peak_total_PM3_mass_ug_m3"].get(burn, np.nan)
         pm3_morn = morn["peak_total_PM3_mass_ug_m3"].get(burn, np.nan)
 
@@ -1352,11 +1365,13 @@ def analyze_spatial_variation():
                     "arrival_lag_min_50": lag_50,
                 }
             )
-            lag100_str = f"{lag_100:+.1f}" if pd.notna(lag_100) else "N/A"
-            lag50_str = f"{lag_50:+.1f}" if pd.notna(lag_50) else "N/A"
+            # Stored as t_MorningRoom - t_Bed2; printed as Bedroom 2 minus Morning
+            # Room to match the summary, the manuscript and the figure.
+            lag100_str = f"{-lag_100:+.1f}" if pd.notna(lag_100) else "N/A"
+            lag50_str = f"{-lag_50:+.1f}" if pd.notna(lag_50) else "N/A"
             print(
                 f"  {burn_id}: lag@100={lag100_str} min, lag@50={lag50_str} min "
-                f"(negative = Morning Room first)"
+                f"(Bedroom 2 minus Morning Room; positive = Morning Room first)"
             )
 
     lag_df = pd.DataFrame(lag_rows)
@@ -1562,7 +1577,7 @@ def analyze_spatial_variation():
             print("\nBurn 03 suppressed-regime status:")
             print(f"  peak_in_suppressed_regime = {r.get('peak_in_suppressed_regime')}")
             print(
-                f"  n_peak_frac_of_ceiling: Bed2="
+                f"  n_total_frac_of_spec_ceiling: Bed2="
                 f"{r.get('peak_frac_ceiling_bed2')}, "
                 f"MorningRoom={r.get('peak_frac_ceiling_morningroom')}"
             )

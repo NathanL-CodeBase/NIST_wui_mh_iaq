@@ -55,8 +55,8 @@ AXIS_LABELS = {
     "pm": "PM concentration (µg/m³)",
     "pm_mass": "PM mass concentration (µg/m³)",
     "pm1": "PM1 (µg/m³)",
-    "aerotrak_ch1": "0.3 µm to 0.5 µm (cm⁻³)",
-    "opc_bin0": "OPC-N3 bin 0 (cm⁻³)",
+    "aerotrak_ch1": r"0.3 µm to 0.5 µm (cm$^{\mathregular{-3}}$)",
+    "opc_bin0": r"OPC-N3 bin 0 (cm$^{\mathregular{-3}}$)",
     # QuantAQ documents neph_bin0 only as "particles"; the PMS5003 native field
     # is per 0.1 L, but the QuantAQ firmware scaling is not documented.
     "neph_bin0": "PMS5003 bin 0 (particles)",

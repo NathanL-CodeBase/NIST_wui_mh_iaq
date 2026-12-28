@@ -547,7 +547,7 @@ def process_smps_data(file_path, instrument="SMPS"):
             # Create bin ranges if not already defined
             if not bin_ranges:
                 bin_ranges = [(min_size, 100), (100, 200), (200, 300), (300, max_size)]
-                bin_columns = [f"Æ©{int(start)}-{int(end)}nm (µg/m³)" for start, end in bin_ranges]
+                bin_columns = [f"Ʃ{int(start)}-{int(end)}nm (µg/m³)" for start, end in bin_ranges]
                 INSTRUMENT_CONFIG["SMPS"]["process_pollutants"] = bin_columns + [
                     "Total Concentration (µg/m³)"
                 ]
@@ -948,7 +948,7 @@ def create_toc_figure(burn_to_plot=BURN_TO_PLOT, instruments_to_plot=None, text_
 
     # Save plot as PNG with transparent background
     os.makedirs(str(get_common_file("output_figures")), exist_ok=True)
-    png_filename = f"./Paper_figures/{burn_to_plot}_TOC_figure.png"
+    png_filename = str(get_common_file("output_figures") / f"{burn_to_plot}_TOC_figure.png")
     plt.savefig(png_filename, format="png", dpi=dpi, transparent=True, bbox_inches="tight")
 
     print(f"TOC figure saved to {png_filename}")

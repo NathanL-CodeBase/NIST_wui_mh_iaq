@@ -1363,7 +1363,7 @@ def _mpl_small_multiples(
 
     # Shared axis labels (one per figure) instead of per-panel labels.
     fig.supxlabel("min from ignition", fontsize=_FS)
-    fig.supylabel("0.3-0.5 µm count (cm⁻³)", fontsize=_FS)
+    fig.supylabel(r"0.3-0.5 µm count (cm$^{\mathregular{-3}}$)", fontsize=_FS)
 
     # Single figure-level legend with a fixed handle set, independent of which
     # series happen to appear in any given panel (e.g. burn2 has no Bedroom 2).

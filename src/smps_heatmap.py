@@ -1041,7 +1041,7 @@ def process_single_burn(burn_date, data_type="numConc", time_start=0, time_end=2
 
         # Then save the figure to file
         output_file_path = (
-            f"./Paper_figures/SMPS_{description}_{data_type}_heatmap.html"
+            str(get_common_file("output_figures") / f"SMPS_{description}_{data_type}_heatmap.html")
         )
         output_file(output_file_path)
         save(heatmap, filename=output_file_path)
@@ -1213,7 +1213,7 @@ def process_all_burns(data_type="numConc", time_start=0, time_end=24):
 
             # Then save to file
             output_file_path = (
-                f"./Paper_figures/SMPS_{description}_{data_type}_heatmap.html"
+                str(get_common_file("output_figures") / f"SMPS_{description}_{data_type}_heatmap.html")
             )
             output_file(output_file_path)
             save(heatmap, filename=output_file_path)

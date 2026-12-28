@@ -828,9 +828,9 @@ def create_comparison_plots(dusttrak_data, vaisala_data, output_to_file=False):
 
     # Define the output file paths
     if output_to_file:
-        output_file("./Paper_figures/DustTrak_and_RH_linear.html")
+        output_file(str(get_common_file("output_figures") / "DustTrak_and_RH_linear.html"))
         show(linear_layout)
-        output_file("./Paper_figures/DustTrak_and_RH_log.html")
+        output_file(str(get_common_file("output_figures") / "DustTrak_and_RH_log.html"))
         show(log_layout)
 
     return p_linear, p_log

@@ -394,7 +394,7 @@ if dataset == "AeroTrakB":
     # For visualization in Jupyter Notebook
     # output_notebook()
     # For visualization to static HTML
-    output_file("./Paper_figures/AeroTrak_Bedroom_Normalized_Decacy.html")
+    output_file(str(get_common_file("output_figures") / "AeroTrak_Bedroom_Normalized_Decacy.html"))
 
     # Extract the minutes and data series
     minutes_np = df["min_from_peak"].values
@@ -612,7 +612,7 @@ elif dataset == "AeroTrakK":
     # For visualization in Jupyter Notebook
     # output_notebook()
     # For visualization to static HTML
-    output_file("./Paper_figures/AeroTrak_Kitchen_Normalized_Decacy.html")
+    output_file(str(get_common_file("output_figures") / "AeroTrak_Kitchen_Normalized_Decacy.html"))
 
     df = df[df["min_from_peak"] >= -10]
 
@@ -833,7 +833,7 @@ elif dataset == "DustTrak":
     # For visualization in Jupyter Notebook
     # output_notebook()
     # For visualization to static HTML
-    output_file("./Paper_figures/DustTrak_Normalized_Decacy.html")
+    output_file(str(get_common_file("output_figures") / "DustTrak_Normalized_Decacy.html"))
 
     # Extract the minutes and data series
     minutes_np = df["min_from_peak"].values
@@ -1045,7 +1045,7 @@ elif dataset == "PurpleAir":
     # For visualization in Jupyter Notebook
     output_notebook()
     # For visualization to static HTML
-    # output_file('./Paper_figures/PurpleAir_Kitchen_Normalized_Decay.html')
+    # output_file(str(get_common_file("output_figures") / "PurpleAir_Kitchen_Normalized_Decay.html"))
 
     # Function to calculate exponential decay
     def exponential_decay(x, a, b):
@@ -1230,7 +1230,7 @@ elif dataset == "QuantAQb":
     # For visualization in Jupyter Notebook
     # output_notebook()
     # For visualization to static HTML
-    output_file("./Paper_figures/QuantAQ_Bedroom_Normalized_Decay.html")
+    output_file(str(get_common_file("output_figures") / "QuantAQ_Bedroom_Normalized_Decay.html"))
 
     # Preprocess data to find the max concentration, 5% threshold, the first instance below this threshold, and the corresponding min_since_peak
     max_concentrations = {}
@@ -1498,7 +1498,7 @@ elif dataset == "QuantAQk":
     # For visualization in Jupyter Notebook
     # output_notebook()
     # For visualization to static HTML
-    output_file("./Paper_figures/QuantAQ_Kitchen_Normalized_Decay.html")
+    output_file(str(get_common_file("output_figures") / "QuantAQ_Kitchen_Normalized_Decay.html"))
 
     # Preprocess data to find the max concentration, 5% threshold, the first instance below this threshold, and the corresponding min_since_peak
     max_concentrations = {}
@@ -1760,7 +1760,7 @@ elif dataset == "SMPS":
     # For visualization in Jupyter Notebook
     output_notebook()
     # For visualization to static HTML
-    output_file("./Paper_figures/SMPS_Dwelling_Normalized_Decacy.html")
+    output_file(str(get_common_file("output_figures") / "SMPS_Dwelling_Normalized_Decacy.html"))
 
     # Extract the minutes and data series
     minutes_np = df["min_from_peak(min)"].values
@@ -2468,7 +2468,7 @@ elif dataset == "SMPS":
 # For visualization in Jupyter Notebook
 # output_notebook()
 # For visualization to static HTML
-output_file("./Paper_figures/PurpleAir_PM2.5_concentrations.html")
+output_file(str(get_common_file("output_figures") / "PurpleAir_PM2.5_concentrations.html"))
 
 # Define fixed ranges for the axes
 x_start = -50
@@ -2562,7 +2562,7 @@ df_burn2 = df.filter(like="burn2")
 # For visualization in Jupyter Notebook
 # output_notebook()
 # For visualization to static HTML
-output_file("./Paper_figures/AeroTrak_Burn2_Kitchen_Decacy.html")
+output_file(str(get_common_file("output_figures") / "AeroTrak_Burn2_Kitchen_Decacy.html"))
 
 # Extract the minutes and data series
 minutes_np = df["min_from_peak"].values

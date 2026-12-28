@@ -43,9 +43,14 @@ Update log:
     2026-12-27: Right half added: schematic responses of a photometer, an
         optical particle counter and a low-cost sensor to one smoke peak,
         linked to the Morning Room by an arrow.
+    2026-12-27: TIF rendered in memory and written once (Windows OSError 22
+        when reopening the just-written file).
+    2026-12-27: Placeholder layout engine set explicitly, which stops the
+        constrained-layout warning at save; duplicate file names no longer printed.
 """
 
 import argparse
+import io
 import sys
 from pathlib import Path
 
@@ -62,7 +67,6 @@ from PIL import Image  # noqa: E402
 _REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO))
 from src.data_paths import get_common_file  # noqa: E402
-from src.plot_style import save_figure  # noqa: E402
 from src.project_style import LOCATION_COLORS, dated_stem, journal_style, save_pdf_png  # noqa: E402
 
 # ==============================================================================
@@ -425,7 +429,11 @@ def draw_responses(fig, ax_canvas, dots):
 
 def make_figure():
     """Return the visual abstract figure at 3.25 x 1.75 in and the dot positions."""
-    fig = plt.figure(figsize=(FIG_W_IN, FIG_H_IN), layout="none")  # exact canvas; no constrained layout
+    fig = plt.figure(figsize=(FIG_W_IN, FIG_H_IN))
+    # Exact canvas. The explicit placeholder engine stays set; layout=None lets
+    # savefig fall back to the journal style's constrained layout, which warns
+    # on axes placed with add_axes.
+    fig.set_layout_engine("none")
     ax = fig.add_axes([0, 0, 1, 1])
     ax.set_xlim(0, CANVAS_W)
     ax.set_ylim(CANVAS_H, 0)  # y downward, as in the SVG coordinates
@@ -434,6 +442,44 @@ def make_figure():
     dots = draw_floorplan(ax)
     draw_responses(fig, ax, dots)
     return fig, dots
+
+
+
+def save_rgb_tif(fig, path, dpi=600, overwrite=False):
+    """
+    Save the figure as an RGB TIF in one write.
+
+    ACS asks for an RGB TIF; Agg renders RGBA. Rendering to memory and writing
+    the file once avoids reopening a just-written file, which Windows can
+    refuse (OSError 22) while another process still holds it.
+
+    Parameters
+    ----------
+    fig : matplotlib.figure.Figure
+    path : Path
+        Output .tif path.
+    dpi : int
+        Raster resolution (at least 600).
+    overwrite : bool
+        If False, an existing file raises FileExistsError.
+
+    Returns
+    -------
+    Path
+    """
+    path = Path(path)
+    if dpi < 600:
+        raise ValueError(f"dpi={dpi} is under the 600 dpi floor.")
+    if path.exists() and not overwrite:
+        raise FileExistsError(f"{path} exists. Rerun with --overwrite to replace it.")
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=dpi)
+    buf.seek(0)
+    with Image.open(buf) as im:
+        rgb = im.convert("RGB")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rgb.save(path, format="TIFF", dpi=(dpi, dpi), compression="tiff_lzw")
+    return path
 
 
 def main():
@@ -451,15 +497,9 @@ def main():
         # 2. Smoke path drawn through the overhead garage door, garage-to-house door and room doorways.
         # 3. Instrument locations: Morning Room and Bedroom 2, in the project location colors.
         # 4. Responses: invented curves on a log axis (no data); coincidence form n*exp(-k*n) for the counter.
-        tif = save_figure(fig, stem.with_suffix(".tif"), dpi=600, overwrite=args.overwrite, close=False)
-        # ACS asks for an RGB TIF; Agg writes RGBA, so drop the (opaque) alpha channel.
-        with Image.open(tif) as im:
-            rgb = im.convert("RGB")
-        rgb.save(tif, dpi=(600, 600), compression="tiff_lzw")
+        tif = save_rgb_tif(fig, stem.with_suffix(".tif"), overwrite=args.overwrite)
         written = save_pdf_png(fig, stem, overwrite=args.overwrite)
     print(f"[fig] {tif.name}")
-    for p in written:
-        print(f"[fig] {Path(p).name}")
     print(f"Instrument dots (canvas units): {dots}")
 
 

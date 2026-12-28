@@ -112,7 +112,7 @@ df = pd.read_excel("./burn_dates_decay_smps.xlsx", sheet_name="plotdata")
 # For visualization in Jupyter Notebook
 # output_notebook()
 # For visualization to static HTML
-output_file("./Paper_figures/SMPS_NumberofFilters_Decay.html")
+output_file(str(get_common_file("output_figures") / "SMPS_NumberofFilters_Decay.html"))
 
 # Extract the minutes and data series
 minutes_np = df["min_from_peak(min)"].values
@@ -318,7 +318,7 @@ show(p)
 # For visualization in Jupyter Notebook
 # output_notebook()
 # For visualization to static HTML
-output_file("./Paper_figures/SMPS_FilterAge_Decay.html")
+output_file(str(get_common_file("output_figures") / "SMPS_FilterAge_Decay.html"))
 
 # Extract the minutes and data series
 minutes_np = df["min_from_peak(min)"].values
@@ -524,7 +524,7 @@ show(p)
 # For visualization in Jupyter Notebook
 # output_notebook()
 # For visualization to static HTML
-output_file("./Paper_figures/SMPS_SafeRoom_Performance_Decay.html")
+output_file(str(get_common_file("output_figures") / "SMPS_SafeRoom_Performance_Decay.html"))
 
 # Extract the minutes and data series
 minutes_np = df["min_from_peak(min)"].values
